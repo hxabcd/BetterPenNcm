@@ -109,7 +109,8 @@ S7（1020 宽）→ 4 列、X3S/X5（800 宽）→ 3 列；`cardWidthPx(cols)` �
 ### 4.3 播放页与其它页面
 
 - **播放页**：三列 63.5+480+480 在 800 宽下装不下 → 控制区铺满 736px（左列 172 / 右列 564），
-  辅助面板改为右侧抽屉（480 宽、`subBg`、左圆角，点遮罩/再点同键收回），进页默认焦点态。
+  辅助面板改为右侧抽屉（560 宽、`subBg`、左圆角，点遮罩/再点同键收回），进页默认焦点态。
+  抽屉宽度是 `player.vue` 的 `panelW`，面板内部一律 100%/flex 自适应（不写第二套 480 定值）。
   与 X5 同方案；实现见 `src/pages/player/player.vue`、`src/components/player/ControlPanel.vue`、
   `src/services/player/layout.js` 的 `isNarrow()` / `vhPx()`。
 - **其它页面**：布局全部基于 vh/百分比，随 800×254 自动缩放；2026-11-22 逐页截图核对

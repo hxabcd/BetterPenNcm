@@ -475,3 +475,4 @@ async function testFlac() {
   await step('flac-p0', 0, 1.0, 6000)
   await step('flac-seek5', 5000, 1.0, 4000)
 }
+</script>

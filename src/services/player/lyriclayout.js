@@ -13,6 +13,8 @@
 
 
 export const LYRIC_GEO = {
+
+  // 面板宽缺省值（S7 子面板 480）；实际宽度由 LyricBoard 的 panelW 传入（窄屏抽屉 560）
   PANEL_W: 480,
   PAD_X: 10, // 面板左右 padding（根节点 inset）
   ROW_PAD_X: 4, // 行盒左右 padding
@@ -26,10 +28,14 @@ export const LYRIC_GEO = {
   TRANS_GAP: 2
 }
 
-// 文本列可用宽（px）：480 − 面板 20 − 行 8 − 文本列 12 − 指示条空间 7
-export const LYRIC_TEXT_W =
-  LYRIC_GEO.PANEL_W - LYRIC_GEO.PAD_X * 2 - LYRIC_GEO.ROW_PAD_X * 2 -
-  LYRIC_GEO.TEXT_PAD_X * 2 - LYRIC_GEO.MARK_SPACE
+// 文本列可用宽（px）= 面板宽 − 面板 padding 20 − 行盒 padding 8 − 文本列 padding 12 − 指示条空间 7。
+// 面板宽随机型变（S7 子面板 480 / 窄屏抽屉 560），所以不能写成模块常量：写死 480 时抽屉里每行只排到
+// 433，右侧空出 80px。样式侧（LyricTrack 的 .lt-text flex:1）本来就跟着面板走，宽度只在这里反推。
+export function lyricTextW(panelW) {
+  const w = Number(panelW) > 0 ? Number(panelW) : LYRIC_GEO.PANEL_W
+  return w - LYRIC_GEO.PAD_X * 2 - LYRIC_GEO.ROW_PAD_X * 2 -
+    LYRIC_GEO.TEXT_PAD_X * 2 - LYRIC_GEO.MARK_SPACE
+}
 
 // 单个字符的保守宽度倍率（乘字号）。CJK 按 1em；拉丁/数字按 0.62em 防止实测更宽时溢出
 function charRate(code) {
@@ -196,19 +202,20 @@ export function wrapWords(words, fontSize, width) {
   return out
 }
 
-export function buildLyricRows(lines, showTrans, wordOn) {
+export function buildLyricRows(lines, showTrans, wordOn, panelW) {
   const out = []
   const n = lines ? lines.length : 0
+  const textW = lyricTextW(panelW)
   let prefix = 0
   for (let i = 0; i < n; i++) {
     const line = lines[i] || {}
     const hasTr = !!(showTrans && line.trans)
-    const mainLines = wrapText(line.text || '', LYRIC_GEO.MAIN_FS, LYRIC_TEXT_W)
+    const mainLines = wrapText(line.text || '', LYRIC_GEO.MAIN_FS, textW)
     const transLines = hasTr
-      ? wrapText(line.trans || '', LYRIC_GEO.TRANS_FS, LYRIC_TEXT_W)
+      ? wrapText(line.trans || '', LYRIC_GEO.TRANS_FS, textW)
       : []
     const wordLines = (wordOn && line.words && line.words.length)
-      ? wrapWords(line.words, LYRIC_GEO.MAIN_FS, LYRIC_TEXT_W)
+      ? wrapWords(line.words, LYRIC_GEO.MAIN_FS, textW)
       : null
     const mainCount = wordLines ? wordLines.length : mainLines.length
     let h = mainCount * LYRIC_GEO.MAIN_LH

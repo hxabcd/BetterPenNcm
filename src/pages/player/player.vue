@@ -31,6 +31,7 @@
           :word-on="lyricWord"
           :anim="lyricAnim"
           :empty-text="lyricHint"
+          :panel-w="panelW"
           @seekline="onSeekLine"
         />
         <div class="ply-off" v-else-if="sub === 'lyric'">
@@ -77,6 +78,7 @@
           :word-on="lyricWord"
           :anim="lyricAnim"
           :empty-text="lyricHint"
+          :panel-w="panelW"
           @seekline="onSeekLine"
         />
         <div class="ply-off" v-else-if="sub === 'lyric'">

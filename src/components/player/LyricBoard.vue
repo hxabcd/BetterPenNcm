@@ -101,7 +101,10 @@ export default {
     wordOn: { type: Boolean, default: true },
 
     anim: { type: Boolean, default: true },
-    emptyText: { type: String, default: '暂无歌词' }
+    emptyText: { type: String, default: '暂无歌词' },
+
+    // 所在面板宽度（px）：折行宽度的几何基准（样式侧文本列是 flex:1，只有预排宽度要反推）
+    panelW: { type: Number, default: 480 }
   },
   data() {
     return {
@@ -136,7 +139,7 @@ export default {
     // 排版行 + 预算样式（只跟歌词/翻译/逐字/动画/主题色有关，不依赖播放进度）；
     // 换行时数组引用不变 → LyricTrack 不重渲染，只有 hl 变化时才重渲染窗口内的行
     rowsAll() {
-      const rows = buildLyricRows(this.lines, this.showTrans, this.wordOn)
+      const rows = buildLyricRows(this.lines, this.showTrans, this.wordOn, this.panelW)
       const accentC = this.accent.c
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i]

@@ -7,6 +7,20 @@ const CLOCK_MS = 33
 // 快照与墙钟推算的容差：以内不重锚，避免逐字动画周期性抖动
 const ANCHOR_TOL_MS = 80 
 
+// 面板动画（拖动合并、惯性、补间）的单帧间隔
+export const FRAME_MS = 16 
+
+// 帧调度**不用 rAF**：实测（2026-11-01，构建 1101-001456）这个面板里 rAF 基本不调度 ——
+// 拖动时画面完全不动、松手瞬间才跳到位，活动行也不随进度更新；setTimeout 每帧 16ms 稳定可达，
+// 面板静止时也不会被停掉
+export function scheduleFrame(fn) {
+  return setTimeout(fn, FRAME_MS)
+}
+
+export function cancelFrame(id) {
+  clearTimeout(id)
+}
+
 export const lyricClockMixin = {
   methods: {
     clockMs() {

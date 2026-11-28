@@ -28,9 +28,8 @@ export const LYRIC_GEO = {
   TRANS_GAP: 2
 }
 
-// 文本列可用宽（px）= 面板宽 − 面板 padding 20 − 行盒 padding 8 − 文本列 padding 12 − 指示条空间 7。
-// 面板宽随机型变（S7 子面板 480 / 窄屏抽屉 560），所以不能写成模块常量：写死 480 时抽屉里每行只排到
-// 433，右侧空出 80px。样式侧（LyricTrack 的 .lt-text flex:1）本来就跟着面板走，宽度只在这里反推。
+// 文本列可用宽（px）= 面板宽 − PAD_X 20 − ROW_PAD_X 8 − TEXT_PAD_X 12 − MARK_SPACE 7，
+// 与 LyricTrack 的 .lt-text(flex:1) 等价。面板宽由调用方给（S7 子面板 480 / 窄屏抽屉 560）。
 export function lyricTextW(panelW) {
   const w = Number(panelW) > 0 ? Number(panelW) : LYRIC_GEO.PANEL_W
   return w - LYRIC_GEO.PAD_X * 2 - LYRIC_GEO.ROW_PAD_X * 2 -

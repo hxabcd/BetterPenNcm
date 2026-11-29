@@ -2,6 +2,7 @@ import { log } from '../../core/infra/log.js'
 import { sleep } from '../../core/infra/util.js'
 import { fileExists, fileSize, readText } from '../../core/platform/fsutil.js'
 import { run as shRun } from '../../core/platform/exec.js'
+import { curlTlsFlag } from '../../core/platform/curl.js'
 import {
   CONNECT_TIMEOUT, UA, REFERER, WHOLE_MAX_TRY, WHOLE_MAX_TIME,
   WHOLE_SPEED_LIMIT_BPS, WHOLE_SPEED_TIME_SEC, POLL_MS, POLL_TICK_MAX, MAX_NODE_SWITCH,
@@ -49,7 +50,8 @@ async function wholeFetchInner(opts) {
     await shRun('rm -f "' + rcPath + '"', 5000)
 
     const cmd =
-      'curl -sS -L -C - -o "' + part + '" --connect-timeout ' + CONNECT_TIMEOUT +
+      'curl -sS -L' + (await curlTlsFlag()) + ' -C - -o "' + part +
+      '" --connect-timeout ' + CONNECT_TIMEOUT +
       ' --max-time ' + WHOLE_MAX_TIME +
       ' --speed-limit ' + WHOLE_SPEED_LIMIT_BPS +
       ' --speed-time ' + WHOLE_SPEED_TIME_SEC +

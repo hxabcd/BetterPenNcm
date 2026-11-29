@@ -13,6 +13,7 @@ import { absorbCookieString, get as getCookie, header as cookieHeader } from '..
 import { log, brief } from '../../core/infra/log.js'
 import { fileExists, getFs } from '../../core/platform/fsutil.js'
 import { has, run as shRun } from '../../core/platform/exec.js'
+import { curlTlsFlag } from '../../core/platform/curl.js'
 import { wecurlJarFile } from '../../core/infra/paths.js'
 
 const BASE = 'https://music.163.com'
@@ -107,7 +108,8 @@ export async function prime() {
   if (!okCurl) return 0
   const ck = cookieHeader()
   const cmd =
-    'curl -sS -L --connect-timeout 8 -m 20 -A \'' + UA + '\' -e \'' + REF + '\'' +
+    'curl -sS -L' + (await curlTlsFlag()) +
+    ' --connect-timeout 8 -m 20 -A \'' + UA + '\' -e \'' + REF + '\'' +
     (ck ? ' -H \'Cookie: ' + ck + '\'' : '') +
     ' -c \'' + jar() + '\' -o /dev/null -w \'HTTP=%{http_code}\' \'' + BASE + '/\''
   try {
@@ -133,7 +135,8 @@ export async function post(path, payload, opts) {
   const url = BASE + path.replace('/api/', '/weapi/')
   const ck = cookieHeader()
   const cmd =
-    'curl -sS -L --connect-timeout 8 -m ' + (o.timeout ? Math.ceil(o.timeout / 1000) : 20) +
+    'curl -sS -L' + (await curlTlsFlag()) + ' --connect-timeout 8 -m ' +
+    (o.timeout ? Math.ceil(o.timeout / 1000) : 20) +
     ' -A \'' + UA + '\' -e \'' + REF + '\'' +
     ' -H \'Content-Type: application/x-www-form-urlencoded\'' +
     (ck ? ' -H \'Cookie: ' + ck + '\'' : '') +

@@ -12,11 +12,7 @@
 #   2. 桩来自 native/stubs-armhf/（X5 设备 /usr/lib 原件，sha256 见 native/README.md）
 #   3. 产物落 libs/arm-coco/
 #
-# zig 解析顺序：
-#   1. $ZIG（显式指定）
-#   2. 仓库根 .venv-zig/bin/zig（python -m venv .venv-zig && .venv-zig/bin/pip install ziglang）
-#   3. PATH 里的 zig
-#   4. 工作区便携 zig（tools/zig/zig-windows-x86_64-*/zig.exe，内部开发环境才有）
+# zig 由 native/find-zig.sh 解析（顺序见该文件；两个交叉编译脚本共用一份）。
 #
 # 用法：bash native/build-armhf.sh
 # 产物：libs/arm-coco/libjsapi_bpnnet.so（aiot-cli 打包时把 libs/ 整树逐字进 .amr）
@@ -24,26 +20,7 @@ set -e
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 
-ZIG="${ZIG:-}"
-if [ -z "$ZIG" ] && [ -x "$ROOT/.venv-zig/bin/zig" ]; then
-  ZIG="$ROOT/.venv-zig/bin/zig"
-fi
-if [ -z "$ZIG" ] && command -v zig >/dev/null 2>&1; then
-  ZIG="$(command -v zig)"
-fi
-if [ -z "$ZIG" ] && [ -f "$ROOT/scripts/lib/dev.sh" ]; then
-  # 工作区便携 zig：只在内部开发环境存在，找不到就继续往下走、由下面的报错兜底
-  WS="$(bash -c '. "$1/scripts/lib/dev.sh" >/dev/null 2>&1 && dpd_find_workspace "$1"' _ "$ROOT" 2>/dev/null || true)"
-  if [ -n "$WS" ]; then
-    for z in "$WS"/tools/zig/*/zig.exe "$WS"/tools/zig/*/zig; do
-      if [ -x "$z" ]; then ZIG="$z"; break; fi
-    done
-  fi
-fi
-if [ -z "$ZIG" ]; then
-  printf '✗ 找不到 zig：设 $ZIG，或按 native/README.md 装 .venv-zig\n' >&2
-  exit 1
-fi
+. "$ROOT/native/find-zig.sh"
 
 OUT_DIR="$ROOT/libs/arm-coco"
 OUT="$OUT_DIR/libjsapi_bpnnet.so"

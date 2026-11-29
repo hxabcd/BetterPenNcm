@@ -6,10 +6,7 @@
 #   bpnnet  —— fs / http / process.exec 能力（JS 侧见 src/core/platform/bridge.js）
 #   sqlite3 —— S7 同款 Database/Statement 最小面（见 native/csrc/sqlite3mod.c）
 #
-# zig 解析顺序：
-#   1. $ZIG（显式指定）
-#   2. 仓库根 .venv-zig/bin/zig（安装：python -m venv .venv-zig && .venv-zig/bin/pip install ziglang）
-#   3. PATH 里的 zig
+# zig 由 native/find-zig.sh 解析（顺序见该文件；两个交叉编译脚本共用一份）。
 #
 # 用法：bash native/build-aarch64.sh
 # 产物：libs/arm64-cherry3566/libjsapi_bpnnet.so（aiot-cli 打包时原样进 .amr 的 libs/；
@@ -18,17 +15,7 @@ set -e
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 
-ZIG="${ZIG:-}"
-if [ -z "$ZIG" ]; then
-  if [ -x "$ROOT/.venv-zig/bin/zig" ]; then
-    ZIG="$ROOT/.venv-zig/bin/zig"
-  elif command -v zig >/dev/null 2>&1; then
-    ZIG="$(command -v zig)"
-  else
-    printf '✗ 找不到 zig：设 $ZIG，或按 native/README.md 装 .venv-zig\n' >&2
-    exit 1
-  fi
-fi
+. "$ROOT/native/find-zig.sh"
 
 OUT_DIR="$ROOT/libs/arm64-cherry3566"
 OUT="$OUT_DIR/libjsapi_bpnnet.so"

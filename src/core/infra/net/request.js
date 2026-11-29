@@ -89,6 +89,7 @@ export function formBody(payload) {
 
 // 明文表单 POST。url 原样使用（不把 /api/ 换成 /weapi/）。
 // opts: {headers, timeout}；返回 {status, headers, body}，不解析 JSON。
+// 与 services/ncm/wecurl.js 的 postForm 同名但不同层：那个走系统 curl、返回已解析的 json。
 export async function postForm(url, payload, opts) {
   const o = opts || {}
   const headers = Object.assign({}, o.headers || {})

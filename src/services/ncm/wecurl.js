@@ -4,15 +4,14 @@
 //
 // 扫码走 legacy 明文表单（postForm，URL 保持 /api/...），验证码 / 密码 / 资料走 weapi（post）。
 // 两条通道共用同一份 curl 调用与 jar 回收：-c 写出 Netscape jar，absorbJar() 并回
-// net/cookies.js，后续请求无论走哪条通道都自动带 Cookie 头。
+// net/cookies.js。post 默认带 jar 头；扫码通道例外 —— 未登录时只发 CLIENT_ID（见 login.js 的 qrCookie）。
 // ⚠ fs 模块只有读接口，写这个 jar 文件只能借 curl 的 -c 或 shellWrite。
 //
 // 外部事实（2026-11-29 PC 实测）：明文 POST /api/login/qrcode/unikey（body type=1）回
 // {"code":200,...} 并下发 NMTID；/api/login/qrcode/client/login 回 801。参考实现
 // jwbb903/NetEaseMusic 的扫码也走这两个 legacy 明文接口：未登录时 Cookie 只发下面的
-// CLIENT_ID，UA 用 Chrome/125（其源码注明 legacy 接口对移动端 UA 回 code:-460）；
-// eapi 网关做不了扫码（/eapi/login/qrcode/unikey 一律 400 参数错误）。
-// 8821 = 安全环境风控，redirectUrl 指向 igame 的无安全环境页。
+// CLIENT_ID，UA 用 Chrome/125（其源码注明 legacy 接口对移动端 UA 回 code:-460）。
+// 8821 的含义与触发时机见 login.js 的 CODE.RISKY。
 import { weapiBody } from './crypto.js'
 import { formBody } from '../../core/infra/net/request.js'
 import { absorbCookieString, get as getCookie, header as cookieHeader } from '../../core/infra/net/cookies.js'
@@ -174,7 +173,8 @@ async function curlPost(url, body, payload, opts) {
   return { status: status, json: json, body: respBody, headers: {}, jarCookies: jarN }
 }
 
-// weapi POST（curl 通道）。opts 见 curlPost。
+// weapi POST（curl 通道）。opts 见 curlPost；不要传 cookie（那会顶掉 jar 头）。
+// 返回 {status, json, body, headers(恒为 {}), jarCookies}。
 export async function post(path, payload, opts) {
   if (!(await has('curl'))) return null
   const p = Object.assign({}, payload)
@@ -186,6 +186,8 @@ export async function post(path, payload, opts) {
 }
 
 // legacy 明文表单 POST（curl 通道）。URL 原样，不换 /weapi/。opts 见 curlPost。
+// 与 net/request.js 的 postForm 同名但不同层：这个返回已解析的 json + jar 回收数，
+// 那个返回原始 {status, headers, body}。
 export async function postForm(path, payload, opts) {
   if (!(await has('curl'))) return null
   return await curlPost(BASE + path, formBody(payload), payload, opts)

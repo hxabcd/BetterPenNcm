@@ -7,11 +7,14 @@
 //   3) POST /api/login/qrcode/client/login  key&type=1    -> 轮询
 //      code 801 等待扫码 / 802 已扫码待确认 / 803 授权成功 / 800 二维码过期
 //      8821 = 安全环境风控（redirectUrl 指向 igame 的无安全环境页）
-//   4) 803 时登录态主要出自 Set-Cookie 响应头（body.cookie 是旧接口兜底）
+//   4) 803 的 MUSIC_U 是服务端用 Set-Cookie 下发的：curl 通道由 -c 落进 Netscape jar，
+//      再由 absorbJar() 并回 cookies.js（curl 通道不把响应头交回 JS，headers 恒为 {}）；
+//      响应体 cookie 字段只在旧接口上出现，作为兜底
 //   5) POST /weapi/w/nuser/account/get      {}            -> {profile:{nickname,...}}
 // 明文扫码可用：2026-11-29 PC 实测 unikey 回 code=200 并下发 NMTID、client/login 回 801；
-// 参考实现 jwbb903/NetEaseMusic 的扫码也走这两个 legacy 接口。8821 只出现在 802→803 那一刻。
-// 登录态由 core/infra/net/cookies.js 统一持久化，其他业务请求自动带 Cookie 头。
+// 参考实现 jwbb903/NetEaseMusic 的扫码也走这两个 legacy 接口。
+// 「8821 只出现在 802→803 确认那一刻」出自 issue #9 的真机结论，本轮未复现（PC 只到 801）。
+// 扫码通道不发 jar：未登录时 Cookie 头只有本客户端身份串，见 qrCookie()。
 import { weapiPost } from './weapi.js'
 import { md5Hex } from './crypto.js'
 import * as wecurl from './wecurl.js'
@@ -60,7 +63,11 @@ async function qrPost(path, payload, opts) {
     r.channel = 'curl'
     return r
   }
+  // 兜底通道也得带 UA / Referer：legacy 接口对移动端 UA 回 code:-460；8821 日志里的 UA
+  // 必须是实发值，否则通道=http 时那行会报一个本次请求根本没发的 UA。
   const headers = Object.assign({}, o.headers || {})
+  headers['User-Agent'] = wecurl.UA
+  headers.Referer = BASE + '/'
   if (o.cookie) headers.Cookie = o.cookie
   const h = await postForm(BASE + path, payload, { headers: headers, timeout: o.timeout })
   let json = null
@@ -86,13 +93,14 @@ function cookieShape(ck) {
   return has('MUSIC_U') ? '<jar: ' + cookieNames().join(',') + '>' : ck
 }
 
-// 会话引导：登录前先让服务端下发匿名 cookie（NMTID 等）。只做一次；失败不致命（日志会写明）
+// 会话引导：登录前先让服务端下发匿名 cookie（NMTID 等）。只做一次；失败不致命（日志会写明）。
+// 现在只有验证码通道（weapi）调用它；扫码通道不发 jar，引导出来的 cookie 不会被发出去。
 let primed = false
 export async function primeSession() {
   if (primed) return
   primed = true
   const n = await wecurl.prime()
-  log('login', '会话引导: ' + (n > 0 ? '拿到 ' + n + ' 项匿名 cookie' : '未拿到匿名 cookie（通道不可用？8821 风险高）'))
+  log('login', '会话引导: ' + (n > 0 ? '拿到 ' + n + ' 项匿名 cookie' : '未拿到匿名 cookie（curl 通道不可用？）'))
 }
 
 // 把当前会话写进 SQLite（kv 表的 ncm_cookies 行）。登录成功后必须立刻落盘，否则重启就丢、
@@ -132,14 +140,16 @@ export async function pollQr(unikey, opts) {
     log('login', '!! 命中安全环境风控 8821 通道=' + (r.channel || '?') +
       ' UA=' + wecurl.UA +
       ' Cookie=' + cookieShape(ck) +
-      ' NMTID=' + (has('NMTID') ? '有' : '无') +
+      ' NMTID=' + (String(ck).indexOf('NMTID=') >= 0 ? '有' : '无') +
       ' message=' + (j.message || '') +
       ' redirectUrl=' + (j.redirectUrl || ''))
   }
 
   if (code === CODE.OK) {
 
-    // 三处来源同 applyLoginResponse：响应体 cookie / 响应头 Set-Cookie / curl jar 回收
+    // 三处来源同 applyLoginResponse：响应体 cookie / 响应头 Set-Cookie / curl jar 回收。
+    // curl 通道的 headers 恒为 {}，所以真机上只有 jar 与 body 两项会命中；
+    // 这行数字只用于定性对账，http 兜底通道上「头」会与本文件外层的吸收重复计一次。
     const n1 = j.cookie ? absorbCookieString(j.cookie) : 0
     const n2 = absorbHeaders(r.headers)
     const n3 = r.jarCookies || 0

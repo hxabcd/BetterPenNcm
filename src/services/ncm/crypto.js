@@ -2,7 +2,7 @@
 
 // 网易云 weapi 加密（纯 JS，词典笔可用）
 //
-// 旧版明文 /api/ 登录接口已被服务端封禁（扫码首请求实测回 code=8821），扫码/登录必须走 /weapi/ 加密。
+// 本模块供验证码 / 密码登录与业务写操作使用；扫码登录走 legacy 明文 /api/（见 login.js）。
 // 算法与 Binaryify/NeteaseCloudMusicApi 一致，并已用固定随机 key 与 Python 版逐字节对拍：
 //   text      = JSON.stringify(payload)
 //   key2      = 随机 16 位字母数字串

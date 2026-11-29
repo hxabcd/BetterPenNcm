@@ -75,6 +75,35 @@ export async function request(opts) {
   }
 }
 
+// 表单编码：application/x-www-form-urlencoded。undefined / null 的字段跳过（不发空值）。
+export function formBody(payload) {
+  const keys = Object.keys(payload || {})
+  const parts = []
+  for (let i = 0; i < keys.length; i++) {
+    const v = payload[keys[i]]
+    if (v === undefined || v === null) continue
+    parts.push(encodeURIComponent(keys[i]) + '=' + encodeURIComponent(String(v)))
+  }
+  return parts.join('&')
+}
+
+// 明文表单 POST。url 原样使用（不把 /api/ 换成 /weapi/）。
+// opts: {headers, timeout}；返回 {status, headers, body}，不解析 JSON。
+// 与 services/ncm/wecurl.js 的 postForm 同名但不同层：那个走系统 curl、返回 {status, json, …}。
+export async function postForm(url, payload, opts) {
+  const o = opts || {}
+  const headers = Object.assign({}, o.headers || {})
+  headers['Content-Type'] = 'application/x-www-form-urlencoded'
+  const r = await request({
+    url: url,
+    method: 'POST',
+    headers: headers,
+    data: formBody(payload),
+    timeout: o.timeout || 12000
+  })
+  return { status: r.status, headers: r.headers, body: r.body }
+}
+
 // 下载到本地文件；opts: {url, outPath, headers, timeout}
 // ⚠ 返回时文件可能尚未完全 flush（实测 1KB 首查 0、4KB=0、1MB 少 4096，100ms 后完整）：
 //  调用方读 size/校验前应先等 100ms 或轮询到稳定，别把正常文件误判成失败。

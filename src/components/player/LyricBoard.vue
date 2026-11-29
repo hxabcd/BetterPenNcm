@@ -36,7 +36,7 @@ import { accentMixin } from '../../ui/mixins/accent.js'
 import { TOK } from '../../ui/tokens.js'
 import { bindPageVis } from '../../ui/vis.js'
 import { player } from '../../services/player/player.js'
-import { lyricClockMixin } from './lyricClock.js'
+import { lyricClockMixin, scheduleFrame, cancelFrame, FRAME_MS } from './lyricClock.js'
 import { buildLyricRows, LYRIC_GEO } from '../../services/player/lyriclayout.js'
 
 const PANEL_H = 240
@@ -51,23 +51,11 @@ const TAP_MAX_MS = 400
 const DBL_MS = 600
 const DBL_SLOP = 12
 const BUF_PX = 240
-const FRAME_MS = 16 
 
 const FS_MAIN = { on: '10.83vh', off: '9.17vh' }
 const FS_TRANS = { on: '8.33vh', off: '6.67vh' }
 const LH_MAIN = { on: 31.2, off: 26.4 }
 const LH_TRANS = { on: 24, off: 19.2 }
-
-// 帧调度**不用 rAF**：实测（2026-11-01，构建 1101-001456）这个面板里 rAF 基本不调度 ——
-// 拖动时画面完全不动、松手瞬间才跳到位，活动行也不随进度更新；setTimeout 每帧 16ms 稳定可达，
-// 面板静止时也不会被停掉
-function scheduleFrame(fn) {
-  return setTimeout(fn, FRAME_MS)
-}
-
-function cancelFrame(id) {
-  clearTimeout(id)
-}
 
 // 行内文字样式：**故意不带 transition** —— 本平台对 font-size / color 不插值
 // （写 class 里不行、transition: all 也不管），写了只会让人以为有过渡；高亮就是硬切
@@ -101,7 +89,10 @@ export default {
     wordOn: { type: Boolean, default: true },
 
     anim: { type: Boolean, default: true },
-    emptyText: { type: String, default: '暂无歌词' }
+    emptyText: { type: String, default: '暂无歌词' },
+
+    // 所在面板宽度（px）：折行宽度的几何基准（样式侧文本列是 flex:1，只有预排宽度要反推）
+    panelW: { type: Number, default: LYRIC_GEO.PANEL_W }
   },
   data() {
     return {
@@ -136,7 +127,7 @@ export default {
     // 排版行 + 预算样式（只跟歌词/翻译/逐字/动画/主题色有关，不依赖播放进度）；
     // 换行时数组引用不变 → LyricTrack 不重渲染，只有 hl 变化时才重渲染窗口内的行
     rowsAll() {
-      const rows = buildLyricRows(this.lines, this.showTrans, this.wordOn)
+      const rows = buildLyricRows(this.lines, this.showTrans, this.wordOn, this.panelW)
       const accentC = this.accent.c
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i]

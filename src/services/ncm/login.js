@@ -9,7 +9,7 @@
 //      8821 = 安全环境风控（redirectUrl 指向 igame 的无安全环境页）
 //   4) 803 的 MUSIC_U 是服务端用 Set-Cookie 下发的：curl 通道由 -c 落进 Netscape jar，
 //      再由 absorbJar() 并回 cookies.js（curl 通道不把响应头交回 JS，headers 恒为 {}）；
-//      响应体 cookie 字段只在旧接口上出现，作为兜底
+//      响应体里的 cookie 字段作为兜底
 //   5) POST /weapi/w/nuser/account/get      {}            -> {profile:{nickname,...}}
 // 明文扫码可用：2026-11-29 PC 实测 unikey 回 code=200 并下发 NMTID、client/login 回 801；
 // 参考实现 jwbb903/NetEaseMusic 的扫码也走这两个 legacy 接口。
@@ -63,8 +63,8 @@ async function qrPost(path, payload, opts) {
     r.channel = 'curl'
     return r
   }
-  // 兜底通道也得带 UA / Referer：legacy 接口对移动端 UA 回 code:-460；8821 日志里的 UA
-  // 必须是实发值，否则通道=http 时那行会报一个本次请求根本没发的 UA。
+  // 兜底通道也得带 UA / Referer：参考实现源码注明 legacy 接口对移动端 UA 回 code:-460；
+  // 8821 日志里的 UA 必须是实发值，否则通道=http 时那行会报一个本次请求根本没发的 UA。
   const headers = Object.assign({}, o.headers || {})
   headers['User-Agent'] = wecurl.UA
   headers.Referer = BASE + '/'
@@ -137,6 +137,8 @@ export async function pollQr(unikey, opts) {
   const code = j.code || r.status
 
   if (code === CODE.RISKY) {
+    // NMTID 这一项说的是「本次发出的 Cookie 里有没有」：扫码通道未登录时只发身份串，
+    // 所以它结构性为「无」—— 要看服务端此前有没有下发过，得看 jar（本行不承担这个）。
     log('login', '!! 命中安全环境风控 8821 通道=' + (r.channel || '?') +
       ' UA=' + wecurl.UA +
       ' Cookie=' + cookieShape(ck) +
@@ -148,8 +150,9 @@ export async function pollQr(unikey, opts) {
   if (code === CODE.OK) {
 
     // 三处来源同 applyLoginResponse：响应体 cookie / 响应头 Set-Cookie / curl jar 回收。
-    // curl 通道的 headers 恒为 {}，所以真机上只有 jar 与 body 两项会命中；
-    // 这行数字只用于定性对账，http 兜底通道上「头」会与本文件外层的吸收重复计一次。
+    // curl 通道的 headers 恒为 {}，所以真机上只有 jar 与 body 两项会命中。
+    // http 兜底通道上，响应头里的 cookie 在 net/request.js 里已经并过一次，这里再并一次
+    // （同值覆盖，无害；数字只算一次）。
     const n1 = j.cookie ? absorbCookieString(j.cookie) : 0
     const n2 = absorbHeaders(r.headers)
     const n3 = r.jarCookies || 0

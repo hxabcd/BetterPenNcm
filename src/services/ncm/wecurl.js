@@ -11,7 +11,7 @@
 // {"code":200,...} 并下发 NMTID；/api/login/qrcode/client/login 回 801。参考实现
 // jwbb903/NetEaseMusic 的扫码也走这两个 legacy 明文接口：未登录时 Cookie 只发下面的
 // CLIENT_ID，UA 用 Chrome/125（其源码注明 legacy 接口对移动端 UA 回 code:-460）。
-// 8821 的含义与触发时机见 login.js 的 CODE.RISKY。
+// 8821 的含义见 login.js 的 CODE.RISKY；触发时机没有定论，见该文件顶部。
 import { weapiBody } from './crypto.js'
 import { formBody } from '../../core/infra/net/request.js'
 import { absorbCookieString, get as getCookie, header as cookieHeader } from '../../core/infra/net/cookies.js'
@@ -186,8 +186,8 @@ export async function post(path, payload, opts) {
 }
 
 // legacy 明文表单 POST（curl 通道）。URL 原样，不换 /weapi/。opts 见 curlPost。
-// 与 net/request.js 的 postForm 同名但不同层：这个返回已解析的 json + jar 回收数，
-// 那个返回原始 {status, headers, body}。
+// 与 net/request.js 的 postForm 同名但不同层：这个返回 {status, json, body, headers, jarCookies}，
+// 那个返回原始 {status, headers, body}（body 未解析）。
 export async function postForm(path, payload, opts) {
   if (!(await has('curl'))) return null
   return await curlPost(BASE + path, formBody(payload), payload, opts)

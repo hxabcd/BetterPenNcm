@@ -175,12 +175,12 @@ g.startTextEdit(JSON.stringify(cfg))
 
 ## 10. 原生库
 
-当前**使用**一个原生扩展库，只为 X3S 补能力：
+当前**使用**一个原生扩展库，为 X3S 与 X5 补能力（同一份 C 源码、两个平台目录）：
 
-- 源码 `native/`（C + zig 交叉编译到 aarch64/glibc 2.29），产物 `libs/arm64-cherry3566/libjsapi_bpnnet.so` 已入库，构建时随 `.amr` 打包并保留 `libs/<平台>/` 路径。
-- X3S 上由运行时（libfalcon 的 `dynamic_load_jsapi` → `custom_init_jsapis()`）加载，注册裸模块 `bpnnet`（fs / libcurl request·download / exec）与 `sqlite3`。JS 侧封装在 [`src/core/platform/bridge.js`](../src/core/platform/bridge.js)；`net/request.js`、`infra/log.js`、`platform/fsutil.js`、`platform/exec.js` 先试原生裸模块，import 失败才回退到 `bpnnet`。
-- **S7 / X5 不加载**：两机型是 armhf，动态加载器不会加载 aarch64 的 `.so`；`import('bpnnet')` 抛错 → `bridge()` 永久返回 null，全部走原生裸模块，行为与引入扩展前一致。
-- 详见 [`X3S适配.md`](X3S适配.md) 与 [`native/README.md`](../native/README.md)。
+- 源码 `native/`，两个交叉编译目标：X3S `aarch64-linux-gnu.2.29` → `libs/arm64-cherry3566/libjsapi_bpnnet.so`；X5 `arm-linux-gnueabihf.2.23` → `libs/arm-coco/libjsapi_bpnnet.so`。两份产物都入库，构建时随 `.amr` 打包并保留 `libs/<平台>/` 路径；装机时由设备 PMS 认出本机那一层、改名成 `libs/`，其它平台目录丢弃（PMS 规则，X3S/S7 侧未在真机核对）。
+- 两个机型都由运行时（libfalcon 的 `dynamic_load_jsapi` → `custom_init_jsapis()`）加载，注册裸模块 `bpnnet`（fs / libcurl request·download / exec）与 `sqlite3`；依赖设备 `/usr/lib` 的 `libcurl.so.4` / `libsqlite3.so.0`（X5 是 3.33.0、X3S 是 3.21.0）。JS 侧封装在 [`src/core/platform/bridge.js`](../src/core/platform/bridge.js)；`net/request.js`、`infra/log.js`、`platform/fsutil.js`、`platform/exec.js` 先试原生裸模块，import 失败才回退到 `bpnnet`。
+- **S7 不加载**：包装进去的 `.so` 是 aarch64（X3S）与 armhf（X5）两份，按 PMS「只挑本机平台目录」的规则，S7 上两层都不匹配、不会被加载（该机型的平台目录名未在真机核对，回归项见 [`X5适配.md`](X5适配.md) §六）；`import('bpnnet')` 抛错 → `bridge()` 永久返回 null，全部走原生裸模块，行为与引入扩展前一致。
+- 详见 [`X3S适配.md`](X3S适配.md)、[`X5适配.md`](X5适配.md) 与 [`native/README.md`](../native/README.md)。
 
 ## 11. 音质与 FLAC
 

@@ -1,9 +1,9 @@
-# native/ —— X3S 原生扩展（libjsapi_bpnnet.so）
+# native/ —— X3S / X5 原生扩展（libjsapi_bpnnet.so）
 
-X3S（RK3566「CHERRY」，aarch64，fw 3.4.5）的小程序运行时没有 S7 的 `fs` / `http` /
-`process` 裸模块，也没有 `sqlite3`；下载引擎、本地库、Cookie 会话、状态库都失去入口。
-本目录把这几块能力编成一个随 `.amr` 分发的原生扩展，运行时由 libfalcon 的
-`dynamic_load_jsapi` 加载，`custom_init_jsapis()` 里注册两个裸模块：
+X3S（RK3566「CHERRY」，aarch64，fw 3.4.5）与 X5（CV1826，armhf，fw 3.4.6）的小程序运行时
+都没有 S7 的 `fs` / `http` / `process` 裸模块，也没有 `sqlite3`；下载引擎、本地库、Cookie
+会话、状态库都失去入口。本目录把这几块能力编成一个随 `.amr` 分发的原生扩展，运行时由
+libfalcon 的 `dynamic_load_jsapi` 加载，`custom_init_jsapis()` 里注册两个裸模块：
 
 | 模块 | 内容 | JS 侧 |
 |---|---|---|
@@ -11,7 +11,19 @@ X3S（RK3566「CHERRY」，aarch64，fw 3.4.5）的小程序运行时没有 S7 �
 | `sqlite3` | `Database`（open/exec/prepare/close）、`Statement`（bind/run/all/columnNameList/finalize），与 S7 原生模块同形状 | `src/core/platform/db.js` 零改动 |
 
 设备自带 `libcurl.so.4` 与 `libsqlite3.so.0`，扩展通过 DT_NEEDED 使用它们；
-`libquickjs.so` 由宿主进程已加载。
+`libquickjs.so` 由宿主进程已加载。两个机型用的是同一份源码，只是交叉编译目标与平台目录不同：
+
+| | X3S | X5 |
+|---|---|---|
+| 目标 | `aarch64-linux-gnu.2.29` | `arm-linux-gnueabihf.2.23` |
+| 脚本 | `build-aarch64.sh` | `build-armhf.sh` |
+| 桩 | `stubs-aarch64/` | `stubs-armhf/` |
+| 产物 | `libs/arm64-cherry3566/libjsapi_bpnnet.so` | `libs/arm-coco/libjsapi_bpnnet.so` |
+
+平台目录名是**各机型固件自带的预设包**里写死的（`/etc/miniapp/resources/presetpkgs/*.amr`：
+X5 是 `libs/arm-coco/`、X3S 是 `libs/arm64-cherry3566/`）。装机时 PMS 只把匹配本机的那一层
+改名成 `libs/`、删掉其它平台目录，并给 `.so` 补数字后缀 + 跑 `patchelf`。名字写错不会报错，
+只会静默不加载 —— 现象是 `import('bpnnet')` 去 `framework/js_modules/` 找同名 JS 模块并失败。
 
 ## 源码组织
 
@@ -44,11 +56,27 @@ bash native/build-aarch64.sh
 
 `build-aarch64.sh` 用 zig 交叉编译 **aarch64-linux-gnu.2.29**，链接 `native/stubs-aarch64/`
 里的设备原件（只满足链接期符号解析），产物落到 `libs/arm64-cherry3566/`，随后用
-`native/tools/inspect_elf.py` 自检：ELF64 / AArch64 / glibc 需求 / `custom_init_jsapis`
-导出 / 无内部符号泄漏。
+`native/tools/inspect_elf.py` 自检：ELF class 与机器类型（ELF64/AArch64 或 ELF32/ARM）/ glibc 需求 /
+`custom_init_jsapis` 导出 / 无内部符号泄漏。
 
-S7 / X5 是 armhf，不会加载这个 .so：`import('bpnnet')` 在那边抛错 → `bridge()` 返回 null，
-全部调用方走原生裸模块，行为与改动前一致。
+armhf 版有两个**不能删**的编译项（`build-armhf.sh` 里有注释与实测数字）：
+
+- `-D_FILE_OFFSET_BITS=64`：不加它，zig 编出的 32 位 `stat()` 在 X5 上每次 `EINVAL(22)`，
+  fs 能力全废（`exists` 永远 false、下载读不到大小）。
+- `-Wl,--version-script=native/exports.map`：压掉 zig compiler_rt 带进来的数百个导出符号，
+  否则会和宿主进程的同名符号互相插桩。
+
+`stubs-armhf/` 的三个桩就是 X5 设备 `/usr/lib` 的原件（`libquickjs.so`、`libcurl.so.4.7.0`、
+`libsqlite3.so.0.8.6`，后者 `sqlite3_libversion` = 3.33.0）。sha256：
+
+```
+187ab0c810e6c501f29de28d564f680b4d3355d1e4f1b87605a404cd7968299f  libquickjs.so
+5215810ee4f9427529f6379e0eae749e0b0d40c120aac67b2e44fc674742f183  libcurl.so.4
+de2c0825ed6bff2485f7de7ad085b1d4c0ce9d7ccda7bd425c5a3a9bd5e4d30b  libsqlite3.so.0
+```
+
+S7 不加载这个扩展：它的平台目录名与两个产物目录都不同 → 装机时两层都被丢弃，
+`import('bpnnet')` 抛错 → `bridge()` 返回 null，全部调用方走原生裸模块，行为与改动前一致。
 
 ## 设备侧验证（真机）
 
@@ -57,4 +85,9 @@ devctl --device x3s run -- 'L=$(ls -t /userdata/applog/DictPen_*.log | head -1);
 ```
 
 预期启动日志：`[boot] 存储目录 downloads=true cache=true thumbs=true`、
-`[db] 状态库就绪 state.db` / `[db] 索引库就绪 local_index.db`。
+`[db] 状态库就绪 state.db` / `[db] 索引库就绪 local_index.db`。X5 的实测记录见
+[`../docs/X5适配.md`](../docs/X5适配.md) §五。
+
+八项能力（bridge / fs / exec / http+响应头 / sqlite / curl+`-k` / weapi / 下载引擎）的
+一次性自检在 `src/pages/probe/capability.js`，用 `bash scripts/build_probe.sh` 打独立 appid，
+跑起来看 `[cap]` 日志；换新机型时先跑这个。

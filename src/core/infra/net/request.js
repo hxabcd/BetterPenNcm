@@ -16,8 +16,8 @@ import { reportNet } from './status.js'
 
 let httpReady = null
 
-// http 模块句柄。X3S 没有 http 裸模块 → 回退到原生桥 bridgeHttp()
-// （libcurl + 收响应头，Cookie 会话可维护）；S7 / X5 行为不变
+// http 模块句柄。X3S / X5 没有 http 裸模块 → 回退到原生桥 bridgeHttp()
+// （libcurl + 收响应头，Cookie 会话可维护）；S7 行为不变
 function getHttp() {
   if (!httpReady) httpReady = loadHttp()
   return httpReady

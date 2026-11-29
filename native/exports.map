@@ -1,0 +1,11 @@
+/* 只导出扩展入口，其余全部隐藏。
+ *
+ * libfalcon 用 dlsym 找 custom_init_jsapis；其它符号（尤其 zig 随 .so 带进来的
+ * compiler_rt 里的 memcpy/sqrt/__aeabi_*）一旦默认可见，就会在本进程里与宿主同名
+ * 符号互相插桩——aarch64 产物因为不牵涉 armhf 的 __aeabi_* 家族，导出表本来就只有
+ * custom_init_jsapis；armhf 靠这份 map 把导出面压回同样大小。
+ */
+{
+  global: custom_init_jsapis;
+  local: *;
+};

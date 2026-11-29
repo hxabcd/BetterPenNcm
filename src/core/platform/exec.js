@@ -33,7 +33,7 @@ let procReady = null
 const caps = {} 
 
 /**
- * process 模块句柄。X3S 没有 process 裸模块 → 回退到原生桥 bridgeProc()
+ * process 模块句柄。X3S / X5 没有 process 裸模块 → 回退到原生桥 bridgeProc()
  * （内部是 fork + /bin/sh -c，语义与 S7 process.exec 对齐）；S7 行为不变。
  */
 function getProc() {

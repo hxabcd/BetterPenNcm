@@ -9,7 +9,9 @@ This file provides guidance to AI Agent when working with code in this repositor
 
 ## 这是什么
 
-有道词典笔 S7 上的自研网易云音乐客户端（QuickJS 小程序 + Vue 2 SFC），appid `8000200708310039`；2026-11-22 起适配 **X3S**（RK3566，视口 800×254，能力靠原生扩展补齐，见 [`docs/X3S适配.md`](docs/X3S适配.md)）。
+有道词典笔 S7 上的自研网易云音乐客户端（QuickJS 小程序 + Vue 2 SFC），appid `8000200708310039`；2026-11-22 起适配 **X3S**（RK3566，视口 800×254），2026-11-29 起适配 **X5**（CV1826，同为 800×254）；
+两个机型的缺失能力都靠同一套原生扩展补齐，见 [`docs/X3S适配.md`](docs/X3S适配.md) 与
+[`docs/X5适配.md`](docs/X5适配.md)。
 
 - 页面入口 = `src/app.json` 的 `pages`；导航只写逻辑页名，走 `src/core/infra/nav.js`（[`docs/页面导航.md`](docs/页面导航.md)）
 - 平台渲染/模板绑定/导航的硬约束见 [`docs/平台约束与自检.md`](docs/平台约束与自检.md)；运行时 API 见 [`docs/运行时API参考.md`](docs/运行时API参考.md)
@@ -51,7 +53,7 @@ This file provides guidance to AI Agent when working with code in this repositor
 - **构建与装机互斥**：已有实例在跑时第二个直接报错退出、不排队；确认无人运行再加 `--force` 清锁接管
 - **更新应用直接 `install` 覆盖**：同 appid 直接装，data（登录态、设置、下载）原样保留；**`--fresh` 与 `miniapp_cli uninstall` 会清空整个 data**，只在彻底重置时用
 - **设备临时文件写 `/tmp`**（tmpfs，重启自清）；`/tmp` 放不下的大文件才落 `/userdisk`；持久文件只进 `/userdisk/path/` 等既有子目录
-- **平台能力统一入口，别再各写各的**：可写路径 → `src/core/infra/paths.js`；文本/结构化数据 → `src/core/platform/db.js`（原生 `import('sqlite3')`，索引库与状态库的分工见 [`docs/存储重构.md`](docs/存储重构.md)）；`process.exec`/`curl`/`du`/`stat` → `core/platform/exec.js`；`import('fs')` 与 `fileSize` → `core/platform/fsutil.js`（**没有写函数**）；超时护栏 `raceTimeout` → `core/infra/util.js`
+- **平台能力统一入口，别再各写各的**：可写路径 → `src/core/infra/paths.js`；文本/结构化数据 → `src/core/platform/db.js`（原生 `import('sqlite3')`，索引库与状态库的分工见 [`docs/存储重构.md`](docs/存储重构.md)）；`process.exec`/`curl`/`du`/`stat` → `core/platform/exec.js`；系统 curl 的 `-k` 信任位 → `core/platform/curl.js`；`import('fs')` 与 `fileSize` → `core/platform/fsutil.js`（**没有写函数**）；超时护栏 `raceTimeout` → `core/infra/util.js`
 - **不要用 shell 重定向写文本文件、不要用 `sqlite3` CLI**：一次 exec = 一次 fork（真机 92~139ms），超 60KB 还要分片；CLI 还会把 SQL 经代码页转成 GBK、中文变乱码。134KB 快照实测 2511ms，改走 SQLite 后 10ms
 - **视觉常量只走 `src/ui/tokens.js`**（改值 → `scripts/gen_tokens.py --write`；JS 用 `TOK.xxx`、LESS 用生成段里的 `@xxx`）；颜色字面量由 `theme_verify.py` 第五道拦，分层方向（R1-R6）由第七道拦
 - **导航只 `go('<逻辑页名>', params)`、返回只 `this.$page.finish()`**：不直连 `$falcon.navTo`、不写槽位 key（`list2` 等）、不传变量页名；`theme_verify.py` 第六道硬校验
@@ -66,7 +68,7 @@ This file provides guidance to AI Agent when working with code in this repositor
 | `src/ui/` | UI 辅助层：tokens（视觉常量值表）、theme、rail、paging（渲染分片口径）、dlselect（选择集）+ `mixins/`（accent/toast/arm/multi/frame/pagebus/infinite/listpage/dlsub），契约见 [`docs/UI架构与自检.md`](docs/UI架构与自检.md) |
 | `src/services/{player,ncm,cover}/` | 播放器与媒体（下载引擎门面 = `player/download.js`）、网易云接口与登录、图片获取与缓存域 |
 | `src/core/{infra,platform}/` | 平台无关设施（nav/vis/paths/config/log/store/format/events/util/net）与平台适配（db/exec/fsutil/touch/systemKeyboard/bridge/audio） |
-| `native/` + `libs/` | **X3S 原生扩展**：`bpnnet`（fs/http/exec）+ `sqlite3` 的 C 源码与 aarch64 产物；S7/X5 不加载 |
+| `native/` + `libs/` | **X3S / X5 原生扩展**：`bpnnet`（fs/http/exec）+ `sqlite3` 的 C 源码与两个平台的产物（`arm64-cherry3566` / `arm-coco`）；S7 不加载 |
 | `src/assets/` + `src/styles/` | 图标 PNG（`icons.js` 是纯生成物，`--check` 逐字节校验）与设计 token（`common.less` 令牌段是生成物） |
 
 多页面机制：`pages` 每个 key 编成一个 `.falcon_/<key>.js.bin`，跨页 ES 模块是**同一实例**（播放器等单例各页直接 import）；同一 .vue 注册多个 key 时，基础 key = 逻辑页名，其余 = 实例槽位别名（只有几百字节 re-export）。左栏是全应用统一的 `NavRail`（栏宽 60px、最多 3 个上下文键），几何与点击分派见 [`docs/UI架构与自检.md`](docs/UI架构与自检.md)。
@@ -87,7 +89,7 @@ This file provides guidance to AI Agent when working with code in this repositor
 - **后台 JS 会冻结**：切后台时下载跑完当前片就停，别承诺「后台继续下载」；应用退出后无后台
 - 退出登录会清空 `kv` 表的 `ncm_cookies` 行并删 curl 的 jar 文件
 - 长列表首屏批量渲染、滚到底自动续批；拿不到滚动位移时降级为「加载更多」按钮
-- 原生 `.so` 只在 **X3S** 加载，S7/X5 是 armhf 不加载；`global` 已用于输入法与网络状态，其它能力动前先用探针页验证
+- 原生 `.so` 只在 **X3S（aarch64）与 X5（armhf）** 加载，S7 不加载；`global` 已用于输入法与网络状态，其它能力动前先用探针页验证
 
 ## 文档索引
 
@@ -101,4 +103,4 @@ This file provides guidance to AI Agent when working with code in this repositor
 | 碰下载 / 缓存 / 队列 | [`下载引擎.md`](docs/下载引擎.md)、[`本地下载.md`](docs/本地下载.md) |
 | 碰播放器、定位、歌词渲染 | [`播放页.md`](docs/播放页.md)、[`播放与定位能力.md`](docs/播放与定位能力.md) |
 | 上设备、取日志、探针 | [`调试与设备操作.md`](docs/调试与设备操作.md)、[`运行时API参考.md`](docs/运行时API参考.md) |
-| 机型差异（X3S/S7） | [`X3S适配.md`](docs/X3S适配.md) |
+| 机型差异（X3S / X5 / S7） | [`X3S适配.md`](docs/X3S适配.md)、[`X5适配.md`](docs/X5适配.md) |

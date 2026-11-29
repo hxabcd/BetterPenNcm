@@ -2,6 +2,7 @@ import { log } from '../../core/infra/log.js'
 import { sleep } from '../../core/infra/util.js'
 import { fileSize } from '../../core/platform/fsutil.js'
 import { run as shRun } from '../../core/platform/exec.js'
+import { curlTlsFlag } from '../../core/platform/curl.js'
 import {
   CHUNK_MIN, CHUNK_MAX, GROW_BPS, LOW_SPEED_BPS, SPEED_LIMIT_BPS, SPEED_TIME_SEC,
   CONNECT_TIMEOUT, CHUNK_MAX_TIME, MAX_TRY_PER_CHUNK, MAX_NODE_SWITCH, RETRY_BACKOFF_MS,
@@ -32,7 +33,9 @@ async function fetchChunk(url, start, end, part, tmp) {
   const cmd =
     'rm -f "' +
     tmp +
-    '"; curl -sS -L --connect-timeout ' +
+    '"; curl -sS -L' +
+    (await curlTlsFlag()) +
+    ' --connect-timeout ' +
     CONNECT_TIMEOUT +
     ' --max-time ' +
     CHUNK_MAX_TIME +

@@ -109,7 +109,7 @@ S7（1020 宽）→ 4 列、X3S/X5（800 宽）→ 3 列；`cardWidthPx(cols)` �
 ### 4.3 播放页与其它页面
 
 - **播放页**：三列 63.5+480+480 在 800 宽下装不下 → 控制区铺满 736px（左列 172 / 右列 564），
-  辅助面板改为右侧抽屉（480 宽、`subBg`、左圆角，点遮罩/再点同键收回），进页默认焦点态。
+  辅助面板改为右侧抽屉（560 宽、`subBg`、左圆角，点遮罩/再点同键收回），进页默认焦点态。
   与 X5 同方案；实现见 `src/pages/player/player.vue`、`src/components/player/ControlPanel.vue`、
   `src/services/player/layout.js` 的 `isNarrow()` / `vhPx()`。
 - **其它页面**：布局全部基于 vh/百分比，随 800×254 自动缩放；2026-11-22 逐页截图核对
@@ -161,7 +161,7 @@ devctl --device x3s capture /tmp/x3s.png
 | 封面取色 | ✓ | `has('ffmpeg')=true`；`coverPair(downloads/139774/cover.jpg)` → `["#964a4a", null]`（首页卡片光晕同源） |
 | 导航层 | ✓ | 程序化 `go('settings')` → `go settings -> settings (push)`、`go('player')` → `(reuse)`；`[nav] page-load` 栈依次 `[index]` / `[index,settings]` / `[index,settings,player]` |
 | 详情页（真实数据） | ✓ | `go('songinfo',{id:139774})` / `go('artist',{id:4726})` / `go('album',{id:13934})`：封面、歌手头像、时长/发行日期/音轨/热度、29 张专辑·78 首歌、曲目列表均在 800×254 内正常排布 |
-| 播放页抽屉布局 | ✓ | 控制区铺满 736px，右侧无裁切（抽屉默认收起；打开态的样式与 S7 子面板同源） |
+| 播放页抽屉布局 | ✓ | 2026-11-22：控制区铺满 736px，右侧无裁切（抽屉默认收起）。当时抽屉 480 宽、按 S7 定值渲染；560 宽下抽屉内的几何按 `panelW` 重算后的观感未回归（见 §七） |
 
 ## 七、未验证 / 待办
 
@@ -184,6 +184,9 @@ devctl --device x3s capture /tmp/x3s.png
   （`env.custom.volumeValue=28`）的映射关系**未验证**（见 §三）。应用不参与音量管理，
   待复核的只是映射本身，不影响播放功能。
 - **X5**：本次只在 X3S 上验证；X5 分支的 armhf `.so` 未合入，X5 仍走 `feat/x5-adapt` 的旧方案。
+- **抽屉 560 宽下的面板几何**：歌词折行宽与定时播放的键行改为按 `player.vue` 的 `panelW` 反推
+  （`lyricTextW`、`.tm-body` 的 12px padding + 子块 100%/flex），560 上应无右侧空白列；
+  这段的观感与点击命中未在真机/模拟器上回归。
 
 ### 机型适配层（未实施）
 

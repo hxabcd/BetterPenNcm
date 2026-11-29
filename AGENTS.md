@@ -47,6 +47,7 @@ This file provides guidance to AI Agent when working with code in this repositor
 ## 硬性约束
 
 - **构建必须用便携 Node 18**（`tools/aiot-build/`，`scripts/build.sh` 是薄壳、没有 Node 路径可改）：系统 Node 26 会让 aiot-cli 崩；便携 exe 被安全软件拦成「无输出退出 1」时用 `BPNCM_NODE=<node.exe>` 或 `DPD_NODE=` 指定替代（18/22 可用）
+- **qjsc 那一步已被加速补丁接管**（`tools/aiot-build/patch/`，走 `devctl` 时自动生效）：原始实现把每个 `.js` 的 import 闭包重编一遍再丢弃（102 个文件编出 129MB 的 C，只留 713KB），冷构建 83–93s 里 92% 花在这；补丁改成并发 + 内容寻址缓存，冷构建 18–21s、改一个页面 9s，产物逐字节相同。**别直接改 `node_modules`**（`npm install` 会冲掉）；补丁失效会直接报错并提示 `DPD_NO_QJSC_PATCH=1`，不会静默退回。详见 `tools/aiot-build/patch/README.md`
 - **构建与装机互斥**：已有实例在跑时第二个直接报错退出、不排队；确认无人运行再加 `--force` 清锁接管
 - **更新应用直接 `install` 覆盖**：同 appid 直接装，data（登录态、设置、下载）原样保留；**`--fresh` 与 `miniapp_cli uninstall` 会清空整个 data**，只在彻底重置时用
 - **设备临时文件写 `/tmp`**（tmpfs，重启自清）；`/tmp` 放不下的大文件才落 `/userdisk`；持久文件只进 `/userdisk/path/` 等既有子目录

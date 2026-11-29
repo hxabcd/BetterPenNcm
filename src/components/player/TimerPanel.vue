@@ -338,31 +338,33 @@ export default {
   margin-left: 4px;
 }
 
-/* 内容区：顶栏之外 192px；三态各自摆一块 456×168 的内容盒（四边 margin 12） */
+/* 内容区：顶栏之外整块；三态各自摆一块内容盒，四边 12px 内边距由本节点给（子块一律 100%） */
 .tm-body {
+  width: 100%;
   flex: 1;
   flex-direction: column;
+  padding: 12px;
 }
 
-/* 一、选时长：两行 78 + 行距 12，列上用 margin-right 12（平台不认 gap） */
+/* 一、选时长：两行 78 + 行距 12；三个键等分整行（456 上均分出来仍是设计稿的 144） */
 .tm-presets {
-  width: 95%; 
+  width: 100%; 
   height: 168px;
-  margin-top: 12px;
-  margin-left: 12px;
   flex-direction: column;
 }
 .tm-prow {
+  width: 100%;
   height: 78px;
   flex-direction: row;
 }
 .tm-prow2 {
+  width: 100%;
   height: 78px;
   flex-direction: row;
   margin-top: 12px;
 }
 .tm-pbtn {
-  width: 144px;
+  flex: 1;
   height: 78px;
   border-radius: 10px;
   background-color: @card-bg;
@@ -373,7 +375,7 @@ export default {
 
 /* 行尾键独立类名（末尾不留 margin，否则整行左偏；平台不支持 :last-child） */
 .tm-pbtn-end {
-  width: 144px;
+  flex: 1;
   height: 78px;
   border-radius: 10px;
   background-color: @card-bg;
@@ -387,14 +389,12 @@ export default {
 
 /* 二、倒计时：状态区 132（文字组垂直居中）+ 操作区 36 */
 .tm-timer {
-  width: 95%; 
+  width: 100%; 
   height: 168px;
-  margin-top: 12px;
-  margin-left: 12px;
   flex-direction: column;
 }
 .tm-status {
-  width: 95%; 
+  width: 100%; 
   height: 132px;
   flex: none;
   align-items: center;
@@ -413,7 +413,7 @@ export default {
   line-height: 19px;
 }
 .tm-ctl {
-  width: 95%; 
+  width: 100%; 
   height: 36px;
   flex: none;
   flex-direction: row;
@@ -433,23 +433,21 @@ export default {
   height: 24px;
 }
 
-/* 三、自定义：左状态 201×168 + 右键盘 245×168，间距 10 */
+/* 三、自定义：左状态撑满剩余宽 + 右键盘 245×168，间距 10。
+   键盘保持设计稿宽度：数字键 79×39 拉宽会变形 */
 .tm-custom {
-  width: 95%; 
+  width: 100%; 
   height: 168px;
-  margin-top: 12px;
-  margin-left: 12px;
   flex-direction: row;
 }
 .tm-cstatus {
-  width: 201px;
+  flex: 1;
   height: 168px;
-  flex: none;
   align-items: center;
   justify-content: center;
 }
 .tm-ctime {
-  width: 201px;
+  width: 100%;
   height: 137px;
   flex: none;
   align-items: center;

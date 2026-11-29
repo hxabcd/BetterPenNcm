@@ -168,6 +168,8 @@ Copyright (C) 2026 BetterPenNcm contributors
 - 界面图标来自 [Lucide](https://lucide.dev)（ISC License，© Lucide Icons and Contributors），SVG 原件见 `scripts/lucide-svg/`（含 LICENSE），由 `scripts/gen_icons.py` 栅格化为 PNG。
 - 二维码生成使用 `src/vendor/qrcode.js`（QRCode for JavaScript，MIT License，© 2009 Kazuhiko Arase）。
 
+实现参考：扫码登录参考了 `jwbb903/NetEaseMusic`（私有仓库）的实现 —— legacy 明文的 `unikey` / `client/login` 两个接口、`os=pc; appver=2.9.7` 这条身份 Cookie、UA 版本、803 的会话来自 Set-Cookie，都按该项目逐项核对过。
+
 ## 参与贡献
 
 欢迎提交 Issue 与 PR：机型适配、UI 建议、问题反馈都可以。如果这个项目对你有帮助，欢迎给个 Star 支持一下。

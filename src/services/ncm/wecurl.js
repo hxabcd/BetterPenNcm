@@ -11,6 +11,8 @@
 // {"code":200,...} 并下发 NMTID；/api/login/qrcode/client/login 回 801。参考实现
 // jwbb903/NetEaseMusic 的扫码也走这两个 legacy 明文接口：未登录时 Cookie 只发下面的
 // CLIENT_ID，UA 用 Chrome/125（其源码注明 legacy 接口对移动端 UA 回 code:-460）。
+// 以上口径参考该仓库 ui/src/utils/neteaseEapi.ts（legacyRequest）与 neteaseOfficial.ts
+// （login/qr/key、login/qr/check 两个映射）的实现。
 // 8821 的含义见 login.js 的 CODE.RISKY；触发时机没有定论，见该文件顶部。
 import { weapiBody } from './crypto.js'
 import { formBody } from '../../core/infra/net/request.js'

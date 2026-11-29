@@ -19,19 +19,19 @@
 - 小程序**页面布局视口**由 `/etc/miniapp/resources/cfg.json` 的 `800×254 / yoffset 113`
   决定：在 480×800 面板中间渲染一条 800 宽的横条。真机 `miniapp_cli capture` 输出就是
   **800×254**；首页按 `1vh = 2.54px` 渲染（左栏 25vh≈63.5px，与截图一致）。
-- 这与 X5 的页面视口同族（X5 也是 800×254）。**UI 适配按 800×254 做**，不要按
+- 这与 X5 的页面视口同族（X5 也是 800×254，能力侧见 [`X5适配.md`](X5适配.md)）。**UI 适配按 800×254 做**，不要按
   480 高设计；否则整套 vh 会放大一倍。
 
 ### 2. 四个能力裸模块在 X3S 上不存在
 
-| 能力 | S7 | X3S |
-|---|---|---|
-| `fs` 裸模块 | 有（无写接口） | **没有**（import 抛 `could not load module filename`） |
-| `http` 裸模块 | 有 | **没有**（只有 `$falcon.jsapi['http.*']`，未验证参数形状） |
-| `process` / `process.exec` | 有 | **没有**（没有子进程 API） |
-| `sqlite3` 裸模块 | 有 | **没有** |
-| `soundPlayer` / `global` | 有 | **有**（soundPlayer 8 方法 / 5 信号，事件名与 S7 同） |
-| 设备自带库 | — | `libcurl.so.4`、`libsqlite3.so.0`、`libquickjs.so` 齐全 |
+| 能力 | S7 | X3S | X5 |
+|---|---|---|---|
+| `fs` 裸模块 | 有（无写接口） | **没有**（import 抛 `could not load module filename`） | **没有** |
+| `http` 裸模块 | 有 | **没有**（只有 `$falcon.jsapi['http.*']`，未验证参数形状） | **没有**（`jsapi.http` 不暴露 statusCode / 响应头） |
+| `process` / `process.exec` | 有 | **没有**（没有子进程 API） | **没有** |
+| `sqlite3` 裸模块 | 有 | **没有** | **没有**（但设备有 `libsqlite3.so.0` = 3.33.0） |
+| `soundPlayer` / `global` | 有 | **有**（soundPlayer 8 方法 / 5 信号，事件名与 S7 同） | **有** |
+| 设备自带库 | — | `libcurl.so.4`、`libsqlite3.so.0`、`libquickjs.so` 齐全 | 同样齐全；**没有 CA 证书库** |
 
 因此不能直接复用 X5 的「点号 jsapi」方案（没有文件写、没有 sqlite、下载无法落盘到指定目录），
 走 **原生扩展** 补齐（见下节）。
@@ -183,7 +183,7 @@ devctl --device x3s capture /tmp/x3s.png
 - **音量语义**：`Master Playback Volume`(numid=3) 与系统音量 UI / `volume` 模块读数
   （`env.custom.volumeValue=28`）的映射关系**未验证**（见 §三）。应用不参与音量管理，
   待复核的只是映射本身，不影响播放功能。
-- **X5**：本次只在 X3S 上验证；X5 分支的 armhf `.so` 未合入，X5 仍走 `feat/x5-adapt` 的旧方案。
+- **X5**：已按同一套原生扩展适配（armhf 产物 `libs/arm-coco/`），见 [`X5适配.md`](X5适配.md)；`feat/x5-adapt` 那条旧分支已作废。
 
 ### 机型适配层（未实施）
 

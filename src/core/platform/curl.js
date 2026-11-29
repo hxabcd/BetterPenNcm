@@ -2,7 +2,8 @@
 //
 // X5 的 `/etc/ssl/certs` 是空目录（工作区 X5 设备事实 §5.1：`curl https://…` exit 60、加 `-k` 才 200），
 // 而下载引擎（services/player/fetch-*.js）与 weapi 通道（services/ncm/wecurl.js）都靠系统 curl ——
-// 不给这个位的话，X5 上「下不了歌、登录不了」。S7 / X3S 有 bundle，返回空串，命令行与改动前逐字节相同。
+// 不给这个位的话，X5 上「下不了歌、登录不了」。S7 / X3S 装有 ca-certificates、应返回空串，
+// 命令行与改动前一致（这两个机型本轮没上线真机核对，回归项见 docs/X5适配.md §六）。
 //
 // 判据是 bundle 文件在不在，而不是先发一次 https 请求：探测不该依赖网络可达，
 // 也不该为了知道「有没有 CA」多付一次 fork。**只在命令里补参数，不做 60 号错误的重试**：

@@ -7,11 +7,11 @@ import { log, brief } from '../../core/infra/log.js'
 import { run } from '../../core/platform/exec.js'
 import { fileExists } from '../../core/platform/fsutil.js'
 
-// 页面会挂两遍：模块级 capStarted 防重；capPending 供页面在 closeApp 之前等它跑完
+// 页面会挂两遍：模块级 capStarted 防重；capPending 只在自检没跑完时非空，
+// 供页面在 closeApp 之前等它（跑完必须清回 null，否则探针页永远不退出）
 let capStarted = false
 let capPending = null
 
-/* 供页面判断自检是否还在跑：探针页 DONE 后 10 秒就 closeApp，capPending 没跑完会被截断 */
 export function capabilityPending() {
   return !!capPending
 }
@@ -20,7 +20,16 @@ export function capabilityPending() {
 export function runCapability() {
   if (capStarted) return capPending
   capStarted = true
-  capPending = runChecks()
+  capPending = runChecks().then(
+    function (r) {
+      capPending = null
+      return r
+    },
+    function (e) {
+      capPending = null
+      log('cap', '自检异常 ' + brief((e && e.message) || e, 160))
+    }
+  )
   return capPending
 }
 

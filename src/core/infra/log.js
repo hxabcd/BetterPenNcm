@@ -20,7 +20,7 @@ function getHttp() {
   return httpReady
 }
 
-// X3S 没有 http 裸模块 → 回退到原生桥（见 core/platform/bridge.js）
+// X3S / X5 没有 http 裸模块 → 回退到原生桥（见 core/platform/bridge.js）
 async function loadHttp() {
   try {
     const m = await import('http')

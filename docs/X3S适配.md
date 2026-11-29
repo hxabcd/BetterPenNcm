@@ -48,8 +48,9 @@ X3S 的 libfalcon 支持 `libs/<平台>/libjsapi_*.so` 扩展（官方应用同�
 
 - 产物与构建：`native/`（C 源码 + `build-aarch64.sh`，zig 交叉编译 aarch64/glibc 2.29；
   产物已入库，日常 `scripts/build.sh` 不需要 zig）。详见 [`native/README.md`](../native/README.md)。
-- 兼容性：`.so` 是 aarch64，S7/X5 是 armhf，动态加载器不会加载；那边的 `import('bpnnet')`
-  抛错 → `bridge()` 返回 null，全部走原生模块，行为与改动前一致。
+- 兼容性：`.so` 是 aarch64，S7 加载不了；`native/build-armhf.sh` 另外编一份 armhf 给 X5
+  （见 [`X5适配.md`](X5适配.md)）。S7 的 `import('bpnnet')` 抛错 → `bridge()` 返回 null，
+  全部走原生模块，行为与改动前一致。
 - **SQLite 版本差异（能力适配的隐藏坑）**：X3S 的 `/usr/lib/libsqlite3.so.0` 是 **3.21.0**
   （2017），不支持 UPSERT（`INSERT ... ON CONFLICT ... DO UPDATE`，3.24+）。真机表现：
   下载成功、`track_meta`/`track_lyric` 正常，但 `[db] 写索引库失败：near "ON": syntax error`，

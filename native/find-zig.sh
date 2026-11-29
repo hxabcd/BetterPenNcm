@@ -10,7 +10,12 @@
 # 用法：`cd` 到仓库根、设好 $ROOT 之后 `. "$ROOT/native/find-zig.sh"`。找不到时直接 exit 1。
 
 _zig=""
-if [ -n "${ZIG:-}" ] && [ -x "$ZIG" ]; then
+if [ -n "${ZIG:-}" ]; then
+  # 显式指定的不会静默跳过：指错了（不可执行）就报错，否则会悄悄用别的 zig 编出别的产物
+  if [ ! -x "$ZIG" ]; then
+    printf '✗ $ZIG 指向的不是可执行文件：%s\n' "$ZIG" >&2
+    exit 1
+  fi
   _zig="$ZIG"
 elif [ -x "$ROOT/.venv-zig/bin/zig" ]; then
   _zig="$ROOT/.venv-zig/bin/zig"

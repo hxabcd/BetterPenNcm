@@ -146,7 +146,7 @@ import { readNames } from '../../core/platform/fsutil.js'
 import { getStorage, setStorage, removeStorage } from '../../core/infra/store.js'
 import { LOG_SRV } from '../../core/infra/logconfig.generated.js'
 import { startNavSelfTest, navTestPending } from './navtest.js'
-import { runCapability } from './capability.js'
+import { runCapability, capabilityPending } from './capability.js'
 import ProbeSlot from '../../components/ProbeSlot.vue'
 import ProbeNoSlot from '../../components/ProbeNoSlot.vue'
 
@@ -321,7 +321,7 @@ async function runTests(vm) {
 // 自测跑完后再留 10 秒：PC 侧要在这段时间里停止 logserver，避免应用退出时的页面卸载事件
 // 混进 nav_selftest.sh 的「无非预期 page-unload」断言。探针原有退出行为不变，只推迟时机。
 function waitNavTestThenClose() {
-  if (navTestPending()) {
+  if (navTestPending() || capabilityPending()) {
     setTimeout(waitNavTestThenClose, 500)
     return
   }

@@ -4,11 +4,27 @@
 // 判读方式是「这条通道到底通不通」，不是「跑完没报错」。每条各自 try/catch，
 // 一条失败不影响后面的结论 —— bring-up 时最有用的信息恰恰是「哪条挂了」。
 import { log, brief } from '../../core/infra/log.js'
-import { run, has } from '../../core/platform/exec.js'
+import { run } from '../../core/platform/exec.js'
 import { fileExists } from '../../core/platform/fsutil.js'
 
+// 页面会挂两遍：模块级 capStarted 防重；capPending 供页面在 closeApp 之前等它跑完
+let capStarted = false
+let capPending = null
+
+/* 供页面判断自检是否还在跑：探针页 DONE 后 10 秒就 closeApp，capPending 没跑完会被截断 */
+export function capabilityPending() {
+  return !!capPending
+}
+
 /* 一条条来：先桥本身，再按能力逐个实测 */
-export async function runCapability() {
+export function runCapability() {
+  if (capStarted) return capPending
+  capStarted = true
+  capPending = runChecks()
+  return capPending
+}
+
+async function runChecks() {
   const t0 = Date.now()
   const out = {}
 
@@ -22,18 +38,18 @@ export async function runCapability() {
   }
 
   // 2. fs：走 fsutil 的统一入口（S7 是原生 fs，X3S/X5 是 bpnnet）。
-  //    探的是应用自己的下载目录 —— 启动时必建，比 /etc 下只读路径更能代表「这功能真能用」
+  //    探应用自己的 data 目录 —— 平台装机时必建，且 paths.js 的所有路径都由它派生
   try {
     const paths = await import('../../core/infra/paths.js')
     out.fs = await fileExists(paths.dataDir())
-    log('cap', 'fs=' + out.fs + ' ' + paths.dataDir())
+    log('cap', 'fs=' + out.fs + ' ' + paths.dataDir() + ' downloads=' + (await fileExists(paths.downloadsDir())))
   } catch (e) {
     log('cap', 'fs FAIL ' + brief(e && e.message, 120))
   }
 
   // 3. exec：一条最小命令，看 rc
   try {
-    const r = await run('/bin/sh -c \'echo cap-ok\'', 10000, 4096)
+    const r = await run('echo cap-ok', 10000, 4096)
     out.exec = !!(r && r.code === 0 && String(r.stdout || '').indexOf('cap-ok') >= 0)
     log('cap', 'exec=' + out.exec + ' rc=' + (r && r.code))
   } catch (e) {

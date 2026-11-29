@@ -12,8 +12,9 @@
 //      响应体里的 cookie 字段作为兜底
 //   5) POST /weapi/w/nuser/account/get      {}            -> {profile:{nickname,...}}
 // 明文扫码可用：2026-11-29 PC 实测 unikey 回 code=200 并下发 NMTID、client/login 回 801；
+// 同日 X3S 真机实测：这条通道 + CLIENT_ID 走完扫码登录（手机确认授权后登录成功）。
 // 参考实现 jwbb903/NetEaseMusic 的扫码也走这两个 legacy 接口。
-// 「8821 只出现在 802→803 确认那一刻」出自 issue #9 的真机结论，本轮未复现（PC 只到 801）。
+// 「8821 只出现在 802→803 确认那一刻」出自 issue #9 的真机结论，本轮没有复现过 8821（PC 只到 801）。
 // 扫码通道不发 jar：未登录时 Cookie 头只有本客户端身份串，见 qrCookie()。
 import { weapiPost } from './weapi.js'
 import { md5Hex } from './crypto.js'

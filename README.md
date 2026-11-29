@@ -1,6 +1,6 @@
 # BetterPenNcm
 
-为有道词典笔重做的网易云音乐客户端（QuickJS 小程序 + Vue 2 SFC）。界面按词典笔的屏幕比例与触控操作重新设计，常用功能不缺席；已单独适配 **S7** 与 **X3S**，X5 适配即将推出。
+为有道词典笔重做的网易云音乐客户端（QuickJS 小程序 + Vue 2 SFC）。界面按词典笔的屏幕比例与触控操作重新设计，常用功能不缺席；已单独适配 **S7**、**X3S** 与 **X5**。
 
 > [!WARNING]
 > 本项目是非官方第三方客户端，与网易云音乐官方无关，仅供学习与个人使用。
@@ -50,7 +50,7 @@
 |---|---|---|
 | S7 | 已适配 | 当前主力机型 |
 | X3S | 已适配 | RK3566，页面视口 800×254；由原生扩展补齐 `fs` / `http` / `exec` / `sqlite3` |
-| X5 | 已适配 | CV1826，页面视口 800×254；由 armhf 原生扩展补同一组能力 |
+| X5 | 已适配 | CV1826，页面视口 800×254；能力由 armhf 原生扩展补齐。触摸/出声与登录态下载待真机复核 |
 | 其他 | 欢迎适配 | 提交 PR 或 Issue 说明机型与能力 |
 
 X3S 的适配细节、原生扩展与真机验证清单见 [`docs/X3S适配.md`](docs/X3S适配.md)；X5 见 [`docs/X5适配.md`](docs/X5适配.md)。
@@ -140,7 +140,7 @@ src/services/cover/             封面获取与缓存、取色、歌手头像
 src/core/infra/                 boot / nav / net / paths / log / store / util
 src/core/platform/              db（SQLite）、exec、bridge、audio、输入法、触摸
 src/ui/                         视觉令牌、主题、mixin
-native/ + libs/                 X3S 原生扩展（bpnnet + sqlite3）源码与产物
+native/ + libs/                 X3S / X5 原生扩展（bpnnet + sqlite3）源码与两个平台的产物
 scripts/                        构建 / 装机 / 自检 / 图标与令牌生成
 docs/                           专题文档索引
 ```

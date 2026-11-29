@@ -56,8 +56,8 @@ bash native/build-aarch64.sh
 
 `build-aarch64.sh` 用 zig 交叉编译 **aarch64-linux-gnu.2.29**，链接 `native/stubs-aarch64/`
 里的设备原件（只满足链接期符号解析），产物落到 `libs/arm64-cherry3566/`，随后用
-`native/tools/inspect_elf.py` 自检：ELF64 / AArch64 / glibc 需求 / `custom_init_jsapis`
-导出 / 无内部符号泄漏。
+`native/tools/inspect_elf.py` 自检：ELF class 与机器类型（ELF64/AArch64 或 ELF32/ARM）/ glibc 需求 /
+`custom_init_jsapis` 导出 / 无内部符号泄漏。
 
 armhf 版有两个**不能删**的编译项（`build-armhf.sh` 里有注释与实测数字）：
 

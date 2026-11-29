@@ -1,8 +1,9 @@
 
 
-// 原生桥 bpnnet：X3S（RK3566 / aarch64）的运行时没有 fs / http / process 裸模块，也没有
-// process.exec 兜底，由 libs/arm64-cherry3566/libjsapi_bpnnet.so 注册同名裸模块补回三块能力。
-// S7 / X5 是 armhf，动态加载器不加载 aarch64 产物 → import('bpnnet') 抛错 → bridge() 永久返回 null，
+// 原生桥 bpnnet：X3S（RK3566 / aarch64）与 X5（CV1826 / armhf）的运行时都没有 fs / http /
+// process 裸模块，也没有 process.exec 兜底，由随包的 libjsapi_bpnnet.so 注册同名裸模块补回
+// （两个平台的目录分别是 libs/arm64-cherry3566/ 与 libs/arm-coco/，装机时由 PMS 选中并拍平）。
+// S7 有自己的裸模块、也匹配不到这两个平台目录 → import('bpnnet') 抛错 → bridge() 永久返回 null，
 // 调用方（net/request.js、infra/log.js、fsutil.js、exec.js）回退原生裸模块。
 // 长操作是「后台线程 + 轮询 takeResult」：QuickJS 上下文非线程安全，不能从后台线程 resolve Promise。
 // 不 import log.js：log.js 反过来用本文件，会递归；失败一律静默，由调用方记。

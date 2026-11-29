@@ -12,8 +12,8 @@ let fsReady = null
 
 /**
  * fs 模块句柄（平台模块可能包一层 default，两种形态都兼容）。
- * X3S 没有 `fs` 裸模块（import 抛错）→ 回退到原生桥 bridgeFs()（见 bridge.js）；
- * S7 / X5 上原生模块可用，行为不变。首探结果缓存，不会反复 import 抛错。
+ * X3S / X5 没有 `fs` 裸模块（import 抛错）→ 回退到原生桥 bridgeFs()（见 bridge.js）；
+ * S7 上原生模块可用，行为不变。首探结果缓存，不会反复 import 抛错。
  */
 export function getFs() {
   if (!fsReady) fsReady = loadFs()

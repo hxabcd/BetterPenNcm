@@ -33,7 +33,7 @@
 | `soundPlayer` / `global` | 有 | **有**（soundPlayer 8 方法 / 5 信号，事件名与 S7 同） | **有** |
 | 设备自带库 | — | `libcurl.so.4`、`libsqlite3.so.0`、`libquickjs.so` 齐全 | 同样齐全；**没有 CA 证书库** |
 
-因此不能直接复用 X5 的「点号 jsapi」方案（没有文件写、没有 sqlite、下载无法落盘到指定目录），
+因此 `$falcon.jsapi` 那套「点号表」方案不够用（没有文件写、没有 sqlite、下载无法落盘到指定目录），
 走 **原生扩展** 补齐（见下节）。
 
 ## 二、能力适配：原生扩展 libjsapi_bpnnet.so
@@ -183,7 +183,7 @@ devctl --device x3s capture /tmp/x3s.png
 - **音量语义**：`Master Playback Volume`(numid=3) 与系统音量 UI / `volume` 模块读数
   （`env.custom.volumeValue=28`）的映射关系**未验证**（见 §三）。应用不参与音量管理，
   待复核的只是映射本身，不影响播放功能。
-- **X5**：已按同一套原生扩展适配（armhf 产物 `libs/arm-coco/`），见 [`X5适配.md`](X5适配.md)；`feat/x5-adapt` 那条旧分支已作废。
+- **X5**：已按同一套原生扩展适配（armhf 产物 `libs/arm-coco/`），见 [`X5适配.md`](X5适配.md)。
 
 ### 机型适配层（未实施）
 

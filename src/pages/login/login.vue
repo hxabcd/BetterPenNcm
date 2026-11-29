@@ -64,7 +64,8 @@
 
 <script>
 /**
- * 三个入口（二维码 / 验证码 / 密码）：二维码走 legacy 明文 /api/login/qrcode/*，验证码与密码走 weapi。
+ * 三个入口（二维码 / 验证码 / 密码）：二维码走 legacy 明文 /api/login/qrcode 下的 unikey 与
+ * client/login，验证码与密码走 weapi。
  * 二维码确认授权仍可能被安全环境风控拦 8821（redirectUrl 指向 igame 的无安全环境页）；2026-11-29 PC
  * 实测明文 unikey / client-login 可用（801），真机 803 未验。验证码是实测能自助走通的登录方式，
  * 密码登录作为兜底（有云盾，成功率较低）。

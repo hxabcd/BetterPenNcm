@@ -1,6 +1,7 @@
 
 
-// 网易云登录。扫码走 legacy 明文 /api/login/qrcode/*，验证码 / 密码 / 资料走 weapi：
+// 网易云登录。扫码走 legacy 明文 /api/login/qrcode 下的 unikey 与 client/login，
+// 验证码 / 密码 / 资料走 weapi：
 //   1) POST /api/login/qrcode/unikey        type=1        -> {unikey}
 //   2) 二维码内容 = https://music.163.com/login?codekey=<unikey>
 //   3) POST /api/login/qrcode/client/login  key&type=1    -> 轮询

@@ -1,24 +1,28 @@
 
 
-// 网易云扫码登录（weapi 加密版）。旧版明文 /api/ 扫码接口已被服务端封禁：真机实测手机扫码
-// 确认后轮询回来的是 code=8821。流程：
-//   1) POST /weapi/login/qrcode/unikey        {type:1}      -> {unikey}
+// 网易云登录。扫码走 legacy 明文 /api/login/qrcode/*，验证码 / 密码 / 资料走 weapi：
+//   1) POST /api/login/qrcode/unikey        type=1        -> {unikey}
 //   2) 二维码内容 = https://music.163.com/login?codekey=<unikey>
-//   3) POST /weapi/login/qrcode/client/login  {key, type:1} -> 轮询
+//   3) POST /api/login/qrcode/client/login  key&type=1    -> 轮询
 //      code 801 等待扫码 / 802 已扫码待确认 / 803 授权成功 / 800 二维码过期
-//   4) 803 时登录态在**响应体 cookie 字段**里（旧明文接口是走 Set-Cookie 响应头）
-//   5) POST /weapi/w/nuser/account/get        {}            -> {profile:{nickname,...}}
+//      8821 = 安全环境风控（redirectUrl 指向 igame 的无安全环境页）
+//   4) 803 时登录态主要出自 Set-Cookie 响应头（body.cookie 是旧接口兜底）
+//   5) POST /weapi/w/nuser/account/get      {}            -> {profile:{nickname,...}}
+// 明文扫码可用：2026-11-29 PC 实测 unikey 回 code=200 并下发 NMTID、client/login 回 801；
+// 参考实现 jwbb903/NetEaseMusic 的扫码也走这两个 legacy 接口。8821 只出现在 802→803 那一刻。
 // 登录态由 core/infra/net/cookies.js 统一持久化，其他业务请求自动带 Cookie 头。
 import { weapiPost } from './weapi.js'
 import { md5Hex } from './crypto.js'
 import * as wecurl from './wecurl.js'
+import { postForm } from '../../core/infra/net/request.js'
 import {
   absorbHeaders,
   absorbCookieString,
   has,
   clear as clearCookies,
   save,
-  header as cookieHeader
+  header as cookieHeader,
+  names as cookieNames
 } from '../../core/infra/net/cookies.js'
 import { invalidateUserPlaylists } from './playlist.js'
 import { invalidateDaily } from './recommend.js'
@@ -38,12 +42,47 @@ export const CODE = {
   RISKY: 8821 
 }
 
-// 登录链路统一出网口：优先系统 curl（有 cookie 引擎，能把服务端下发的 NMTID 等会话 cookie
-// 回收并回传，没有它就会被判 8821，详见 wecurl.js 顶部）；curl 不可用时回退内建 http。
+// weapi 通道（验证码 / 密码 / 资料）：优先系统 curl（真 cookie jar，能回收 Set-Cookie）；
+// curl 不可用时回退内建 http。
 async function loginPost(path, payload, opts) {
   const r = await wecurl.post(path, payload, opts)
   if (r) return r
   return weapiPost(path, payload, opts)
+}
+
+// 扫码通道：legacy 明文表单，URL 保持 /api/。优先系统 curl，不可用时回退内建 http。
+// 返回值里的 channel = 实际出网口（curl / http），供 8821 日志定性。
+async function qrPost(path, payload, opts) {
+  const o = opts || {}
+  const r = await wecurl.postForm(path, payload, o)
+  if (r) {
+    r.channel = 'curl'
+    return r
+  }
+  const headers = Object.assign({}, o.headers || {})
+  if (o.cookie) headers.Cookie = o.cookie
+  const h = await postForm(BASE + path, payload, { headers: headers, timeout: o.timeout })
+  let json = null
+  try {
+    json = JSON.parse(h.body)
+  } catch (e) {
+    log('login', (o.tag || '') + ' 响应非 JSON: ' + brief(h.body, 160))
+  }
+  if (o.tag) {
+    log('login', (o.tag || '') + ' url=' + BASE + path + ' http=' + h.status + ' code=' + (json && json.code) +
+      ' 体=' + brief(json || h.body, 200))
+  }
+  return { status: h.status, json: json, body: h.body, headers: h.headers, jarCookies: 0, channel: 'http' }
+}
+
+// 扫码请求的 Cookie 头：未登录只发身份串（与参考实现一致），登录后发完整 jar 头。
+function qrCookie() {
+  return has('MUSIC_U') ? cookieHeader() : wecurl.CLIENT_ID
+}
+
+// 8821 日志用：未登录时发的是身份串（不是凭据），可原样打印；登录后只打 jar 里的名称。
+function cookieShape(ck) {
+  return has('MUSIC_U') ? '<jar: ' + cookieNames().join(',') + '>' : ck
 }
 
 // 会话引导：登录前先让服务端下发匿名 cookie（NMTID 等）。只做一次；失败不致命（日志会写明）
@@ -70,8 +109,7 @@ export function qrContent(unikey) {
 }
 
 export async function createQr() {
-  await primeSession() 
-  const r = await loginPost('/api/login/qrcode/unikey', { type: 1 }, { tag: 'unikey' })
+  const r = await qrPost('/api/login/qrcode/unikey', { type: 1 }, { tag: 'unikey', cookie: qrCookie() })
   const j = r.json || {}
   const unikey = (j.data && j.data.unikey) || j.unikey || ''
   if (!unikey) throw new Error('无 unikey: ' + brief(j, 120))
@@ -80,16 +118,22 @@ export async function createQr() {
 
 // 第 3 步：轮询扫码状态。返回 {code, message, nickname, avatarUrl, userId, cookieCount}
 export async function pollQr(unikey, opts) {
-  const r = await loginPost('/api/login/qrcode/client/login', { key: unikey, type: 1 }, {
+  const ck = qrCookie()
+  const r = await qrPost('/api/login/qrcode/client/login', { key: unikey, type: 1 }, {
     tag: 'poll',
-    raw: !!(opts && opts.raw)
+    raw: !!(opts && opts.raw),
+    cookie: ck
   })
   const j = r.json || {}
   const code = j.code || r.status
 
   if (code === CODE.RISKY) {
-    log('login', '!! 命中安全环境风控 8821（message=' + (j.message || '') + '）' +
-      '；通常是会话 cookie 缺失/环境陌生，见 wecurl.js 顶部说明')
+    log('login', '!! 命中安全环境风控 8821 通道=' + (r.channel || '?') +
+      ' UA=' + wecurl.UA +
+      ' Cookie=' + cookieShape(ck) +
+      ' NMTID=' + (has('NMTID') ? '有' : '无') +
+      ' message=' + (j.message || '') +
+      ' redirectUrl=' + (j.redirectUrl || ''))
   }
 
   if (code === CODE.OK) {
@@ -98,6 +142,8 @@ export async function pollQr(unikey, opts) {
     const n1 = j.cookie ? absorbCookieString(j.cookie) : 0
     const n2 = absorbHeaders(r.headers)
     const n3 = r.jarCookies || 0
+    log('login', '803 通道=' + (r.channel || '?') + ' 收到 cookie ' + (n1 + n2 + n3) +
+      ' 项（body=' + n1 + ' 头=' + n2 + ' jar=' + n3 + '）')
     if (!n1 && !n2 && !n3) {
       log('login', '!! 未取到 cookie. bodyKeys=' + brief(Object.keys(j), 160) +
         ' headerKeys=' + brief(Object.keys(r.headers || {}), 160))

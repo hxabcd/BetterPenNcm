@@ -64,9 +64,10 @@
 
 <script>
 /**
- * 三个入口（二维码 / 验证码 / 密码）：双端实测（笔 + PC，同一套 weapi）扫码「确认授权」
- * 一律被环境风控拦 8821，换号也一样 —— 属于通道级拦截。短信验证码是唯一实测能自助走通的
- * 方式，密码登录作为兜底（有云盾，成功率较低）。
+ * 三个入口（二维码 / 验证码 / 密码）：二维码走 legacy 明文 /api/login/qrcode/*，验证码与密码走 weapi。
+ * 二维码确认授权仍可能被安全环境风控拦 8821（redirectUrl 指向 igame 的无安全环境页）；2026-11-29 PC
+ * 实测明文 unikey / client-login 可用（801），真机 803 未验。验证码是实测能自助走通的登录方式，
+ * 密码登录作为兜底（有云盾，成功率较低）。
  */
 import QRCode from '../../vendor/qrcode.js'
 import PageShell from '../../components/PageShell.vue'

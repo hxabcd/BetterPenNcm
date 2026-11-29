@@ -1,7 +1,7 @@
 
 
-// 网易云 API 封装：歌词/搜索/直链/歌曲详情等读取全部走明文 /api/；登录与写操作走 weapi
-// （weapiPost 内部把 /api/ 换成 /weapi/）
+// 网易云 API 封装：歌词/搜索/直链/歌曲详情等读取全部走明文 /api/；验证码/密码登录与写操作走
+// weapi（weapiPost 内部把 /api/ 换成 /weapi/）；扫码登录走明文 /api/login/qrcode（见 login.js）
 import { request } from '../../core/infra/net/request.js'
 import { toMs } from '../../core/infra/format.js'
 import { coverKey } from '../../services/cover/cover.js'

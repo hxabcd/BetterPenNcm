@@ -1,14 +1,19 @@
 
 
-// 登录流程专用传输通道：weapi over 系统 curl
+// 登录出网口：系统 curl（真 cookie jar）。
 //
-// 为什么内建 http 不够用：设备 http 模块（curl 内核）从不把响应头 Set-Cookie 交还给 JS，
-// 于是扫码登录全程都是零 cookie 的裸请求，服务端眼里每次都是全新匿名环境；手机点确认
-// 那一刻会被判「安全环境风险」→ code 8821（redirectUrl 指向 igame 的无安全环境页）。
-// 系统 curl 有 cookie 引擎（-c/-b 同一个 Netscape jar 文件），能把服务端下发的会话
-// cookie 留下来；拿到后再并回 net/cookies.js 的 jar，后续请求无论走哪条通道都自动带上。
+// 扫码走 legacy 明文表单（postForm，URL 保持 /api/...），验证码 / 密码 / 资料走 weapi（post）。
+// 两条通道共用同一份 curl 调用与 jar 回收：-c 写出 Netscape jar，absorbJar() 并回
+// net/cookies.js。post 默认带 jar 头；扫码通道例外 —— 未登录时只发 CLIENT_ID（见 login.js 的 qrCookie）。
 // ⚠ fs 模块只有读接口，写这个 jar 文件只能借 curl 的 -c 或 shellWrite。
+//
+// 外部事实（2026-11-29 PC 实测）：明文 POST /api/login/qrcode/unikey（body type=1）回
+// {"code":200,...} 并下发 NMTID；/api/login/qrcode/client/login 回 801。参考实现
+// jwbb903/NetEaseMusic 的扫码也走这两个 legacy 明文接口：未登录时 Cookie 只发下面的
+// CLIENT_ID，UA 用 Chrome/125（其源码注明 legacy 接口对移动端 UA 回 code:-460）。
+// 8821 的含义见 login.js 的 CODE.RISKY；触发时机没有定论，见该文件顶部。
 import { weapiBody } from './crypto.js'
+import { formBody } from '../../core/infra/net/request.js'
 import { absorbCookieString, get as getCookie, header as cookieHeader } from '../../core/infra/net/cookies.js'
 import { log, brief } from '../../core/infra/log.js'
 import { fileExists, getFs } from '../../core/platform/fsutil.js'
@@ -16,8 +21,10 @@ import { has, run as shRun } from '../../core/platform/exec.js'
 import { wecurlJarFile } from '../../core/infra/paths.js'
 
 const BASE = 'https://music.163.com'
-const UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+export const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'
+// 本客户端自报身份：未登录时扫码请求只发这个串（不发 jar）。与参考实现逐字一致。
+export const CLIENT_ID = 'os=pc; appver=2.9.7'
 const REF = 'https://music.163.com/'
 
 function jar() {
@@ -120,18 +127,12 @@ export async function prime() {
   return await absorbJar()
 }
 
-// weapi POST（curl 通道）。opts: {timeout, tag, raw}
-// 返回 null = 通道不可用（调用方应回退内建 http）
-export async function post(path, payload, opts) {
-  const okCurl = await has('curl')
-  if (!okCurl) return null
+// 一次 curl POST 的完整执行体：拼命令、跑、解析 HTTP= 尾部、回收 jar。post / postForm 共用。
+// opts: {timeout, tag, raw, cookie}；cookie 显式给定时替代 jar 头（缺省用 jar 头）。
+// 返回 null = 通道不可用或请求异常（调用方应回退内建 http）。
+async function curlPost(url, body, payload, opts) {
   const o = opts || {}
-  const p = Object.assign({}, payload)
-  p.csrf_token = getCookie('__csrf') || ''
-
-  const body = weapiBody(p)
-  const url = BASE + path.replace('/api/', '/weapi/')
-  const ck = cookieHeader()
+  const ck = o.cookie === undefined || o.cookie === null ? cookieHeader() : String(o.cookie)
   const cmd =
     'curl -sS -L --connect-timeout 8 -m ' + (o.timeout ? Math.ceil(o.timeout / 1000) : 20) +
     ' -A \'' + UA + '\' -e \'' + REF + '\'' +
@@ -150,29 +151,46 @@ export async function post(path, payload, opts) {
   }
   const out = (r && r.stdout) || ''
   const status = tailCode(out)
-  const body2 = stripTail(out)
+  const respBody = stripTail(out)
   let json = null
   try {
-    json = JSON.parse(body2)
+    json = JSON.parse(respBody)
   } catch (e) {
-    log('curl', (o.tag || '') + ' 响应非 JSON: ' + brief(body2, 160))
+    log('curl', (o.tag || '') + ' 响应非 JSON: ' + brief(respBody, 160))
   }
   if (o.tag) {
-    log('curl', (o.tag || '') + ' url=' + url + ' 明文=' + brief(maskPayload(p), 200))
+    log('curl', (o.tag || '') + ' url=' + url + ' 明文=' + brief(maskPayload(payload), 200))
     log('curl', (o.tag || '') + ' url=' + url + ' http=' + status + ' code=' + (json && json.code) +
-      ' 体=' + brief(json || body2, 200))
+      ' 体=' + brief(json || respBody, 200))
 
     if (o.raw) log('curl', o.tag + ' BODY=' + body)
   }
 
-  
-
-  
-  // ⚠ jarCookies 必须带回给调用方：验证码/密码登录（/weapi/login/cellphone）的会话
+  // ⚠ jarCookies 必须带回给调用方：验证码 / 密码登录（/weapi/login/cellphone）的会话
   // cookie 只在 Set-Cookie 响应头里，响应体没有 cookie 字段；不计这一项调用方会算出
   // 「cookie 0 项」，界面就变成假的「登录成功但没取到 cookie」（真机实际收到 6 项）。
   const jarN = await absorbJar()
-  return { status: status, json: json, body: body2, headers: {}, jarCookies: jarN }
+  return { status: status, json: json, body: respBody, headers: {}, jarCookies: jarN }
+}
+
+// weapi POST（curl 通道）。opts 见 curlPost；不要传 cookie（那会顶掉 jar 头）。
+// 返回 {status, json, body, headers(恒为 {}), jarCookies}。
+export async function post(path, payload, opts) {
+  if (!(await has('curl'))) return null
+  const p = Object.assign({}, payload)
+  p.csrf_token = getCookie('__csrf') || ''
+
+  const body = weapiBody(p)
+  const url = BASE + path.replace('/api/', '/weapi/')
+  return await curlPost(url, body, p, opts)
+}
+
+// legacy 明文表单 POST（curl 通道）。URL 原样，不换 /weapi/。opts 见 curlPost。
+// 与 net/request.js 的 postForm 同名但不同层：这个返回 {status, json, body, headers, jarCookies}，
+// 那个返回原始 {status, headers, body}（body 未解析）。
+export async function postForm(path, payload, opts) {
+  if (!(await has('curl'))) return null
+  return await curlPost(BASE + path, formBody(payload), payload, opts)
 }
 
 // 用 /bin/sh 重定向写文本文件。⚠ 不要用在别处：产品数据一律进 SQLite（core/platform/db.js），

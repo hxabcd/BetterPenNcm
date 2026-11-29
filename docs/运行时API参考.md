@@ -129,7 +129,7 @@ const r = await P.exec('/bin/sh', ['-c', cmd], { timeout: 8000, maxBuffer: 26214
 
 ## 7. 网易云接口
 
-搜索/直链/歌曲详情走明文 `/api/`；歌单详情、曲目批量详情、登录与写操作走 weapi。实现见 [`src/services/ncm/`](../src/services/ncm/)。
+搜索/直链/歌曲详情走明文 `/api/`；歌单详情、曲目批量详情、验证码/密码登录与写操作走 weapi；扫码登录走明文 `/api/login/qrcode/*`。实现见 [`src/services/ncm/`](../src/services/ncm/)。
 
 | 用途 | 接口 |
 |---|---|
@@ -139,7 +139,7 @@ const r = await P.exec('/bin/sh', ['-c', cmd], { timeout: 8000, maxBuffer: 26214
 | 歌词 | **一条明文请求全拿**：`GET /api/song/lyric/v1?id=&lv=-1&kv=-1&tv=-1&yv=-1`（明文匿名可用）。参数是必带的版本选择器（只带 id 则响应无歌词字段）：`lv`/`kv`/`tv` 选原文/卡拉OK/翻译组，`yv` 选逐字组（`yrc`/`ytlrc`/`yromalrc`），`-1` = 最新版；`lv/kv/tv` 带上后 `yrc` 无论 `yv` 取值都会返回。`pureMusic` 标记 v1 同样返回。**不需要 weapi**（2026-11-01 PC 匿名对照实测，勘误早先「明文无 yrc」的结论）。解析见 `services/player/lyric.js` |
 | 歌曲评论 | 读取：`GET /api/v1/resource/comments/R_SO_4_<songId>?limit=20&offset=0`（**明文，匿名可用**；回 `hotComments/comments/total/more`，只有 offset=0 带热门、热门与最新会重复）；点赞 / 发评论：`POST /weapi/v1/comment/like`、`POST /weapi/resource/comments/add`（weapi，未登录 code=301）。实现见 `services/ncm/comments.js` |
 | 歌单详情/曲目 | 经 `weapiPost` 转 `/weapi/v6/playlist/detail` 与 `/weapi/v3/song/detail` |
-| 登录 | `POST /weapi/login/qrcode/unikey` 等（`services/ncm/login.js`） |
+| 登录 | 扫码走明文 `/api/login/qrcode/*`（`type=1`、身份 Cookie `os=pc; appver=2.9.7`）；验证码、密码与写操作走 weapi（`services/ncm/login.js`） |
 | 喜欢/歌单写操作 | `POST /weapi/...`（`services/ncm/weapi.js`、`playlist.js`） |
 
 请求头需带 `User-Agent` + `Referer: https://music.163.com/`。直链有时效，需即时下载。歌单接口边界（1000 首内联上限、批量删除、404）见 [`歌单接口边界.md`](歌单接口边界.md)。

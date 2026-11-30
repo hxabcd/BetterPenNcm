@@ -15,8 +15,11 @@ sku 猜错的表现是静默不加载（`import('bpnnet')` 直接抛错），没
 
 用法：
   python scripts/nosku_probe.py build/8000200708310039.0_1_0.amr
-  python scripts/nosku_probe.py <包> -o /tmp/x.amr
+  python scripts/nosku_probe.py <包> -o build/nosku/8000200708310039.0_1_0.amr
   python scripts/nosku_probe.py <包> --keep-sku     # 两种形态并存，验优先级
+
+`-o` 的文件名要保持 `<appid>.<ver>.amr`：`devctl` 拿文件名与 manifest 的 appid 对账，
+名字对不上会判成装错包。
 
 形态说明、装机命令与未验证项见 `native/README.md`「带 sku 与无 sku 两种目录形态」。
 """

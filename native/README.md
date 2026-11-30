@@ -59,8 +59,8 @@ bash scripts/install.sh "build/nosku/<探针appid>.<ver>.amr" --no-build
   用 `python scripts/nosku_probe.py <包> --keep-sku` 产 `build/nosku/both/<包名>`，
   同样看 `[cap] bridge=` 与 `find <pkg>/<slot>/libs` 里留下的是哪一份
 
-两类产物都在 `build/nosku/` 的子目录里，不在 `build/` 平铺层，所以 `devctl install --appid`
-不会误选它们。
+两类产物都在 `build/nosku/` 下（并存包在 `both/` 子目录），不在 `build/` 平铺层，
+所以 `devctl install --appid` 不会误选它们。
 
 ## 源码组织
 

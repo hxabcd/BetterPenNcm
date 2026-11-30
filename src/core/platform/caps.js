@@ -39,25 +39,25 @@ async function detect() {
 
   out.http = await one(async function () {
     const v = await httpVia()
-    return v ? mk('ok', v) : mk('missing', '', 'http 裸模块与 bpnnet 均不可用')
+    return v ? mk('ok', v) : mk('missing', '', '两通道均不可用')
   })
 
   out.fs = await one(async function () {
     const v = await fsVia()
-    return v ? mk('ok', v) : mk('missing', '', 'fs 裸模块与 bpnnet 均不可用')
+    return v ? mk('ok', v) : mk('missing', '', '两通道均不可用')
   })
 
   out.exec = await one(async function () {
     const v = await procVia()
-    return v ? mk('ok', v) : mk('missing', '', 'process 裸模块与 bpnnet 均不可用')
+    return v ? mk('ok', v) : mk('missing', '', '两通道均不可用')
   })
 
   out.sqlite = await one(async function () {
-    return (await dbReady()) ? mk('ok') : mk('missing', '', 'sqlite3 原生模块不可用，两库按空库跑')
+    return (await dbReady()) ? mk('ok') : mk('missing', '', '无原生模块')
   })
 
   out.curl = await one(async function () {
-    return (await has('curl')) ? mk('ok') : mk('missing', '', 'PATH 上没有 curl，下载引擎与 weapi 都不通')
+    return (await has('curl')) ? mk('ok') : mk('missing', '', 'PATH 无 curl')
   })
 
   // 无 CA bundle 不是错误：curl.js 会补 -k，所以是 degraded 而不是 missing
@@ -75,7 +75,7 @@ async function detect() {
 
   out.bpnnet = await one(async function () {
     const b = await bridge()
-    if (!b) return mk('missing', '', '原生扩展没加载（libs/<arch>-<sku>/ 目录名与固件不匹配？）')
+    if (!b) return mk('missing', '', '未加载')
     return mk('ok', (await bridgeBuild()) || 'unversioned')
   })
 
@@ -88,16 +88,13 @@ export function probe() {
   return pending
 }
 
-/** 矩阵 → 一行结论。探针页也用它，保证屏幕、日志、文档三处格式一致。 */
+/** 矩阵 → 一行结论。探针页也用它，保证屏幕、日志、文档三处格式一致。
+ *  缺口也带一句原因：只写 `http=missing` 说明不了「缺的是什么通道」。 */
 export function summarize(m) {
   const parts = []
   for (let i = 0; i < ORDER.length; i++) {
     const k = ORDER[i]
     const it = (m && m[k]) || mk('missing')
-    if (it.state === 'missing') {
-      parts.push(k + '=missing')
-      continue
-    }
     const tags = []
     if (it.via) tags.push(it.via)
     if (it.why) tags.push(it.why)
@@ -110,6 +107,16 @@ export function summarize(m) {
 /** 探测并压成一行（调用方一般只想要这个） */
 export async function capsLine() {
   return summarize(await probe())
+}
+
+/**
+ * 本机型**没有**网络通道（true）。
+ * 页面在「系统说离线」的短路分支里也要用它：缺通道的机器同样会被 `isOffline()` 判成离线，
+ * 不区分就会继续显示「无网络」，把能力缺口说成网络问题。
+ */
+export async function httpMissing() {
+  const m = await probe()
+  return !m.http || m.http.state !== 'ok'
 }
 
 /** 缺口的名字列表（给页面文案/验收矩阵用；空数组 = 没有缺口） */

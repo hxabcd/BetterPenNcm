@@ -52,7 +52,8 @@ export async function httpVia() {
 
 // 「这台机器根本没有网络通道」—— 不是网络故障，别让引擎原文（cannot read request of null）
 // 冒到界面上：那句话只说明 h 是 null，看不出缺的是 http 裸模块还是 bpnnet
-const NO_HTTP_MSG = '本机型缺少网络能力：http 裸模块与 bpnnet 均不可用'
+export const NO_HTTP_TEXT = '本机型缺少网络能力'
+const NO_HTTP_MSG = NO_HTTP_TEXT + '：http 裸模块与 bpnnet 均不可用'
 
 function noHttp() {
   const e = new Error(NO_HTTP_MSG)
@@ -61,13 +62,13 @@ function noHttp() {
 }
 
 /**
- * 这个错误是不是「本机型没有网络通道」。同时认 code 与文本：错误对象过框架桥接后
- * 只剩 message（见 src/app.js 的 errText 注释），只有 code 会漏判。
+ * 这个错误是不是「本机型没有网络通道」。**主判据是 code**；文本兜底只兜「错误被重新包过一层」
+ * 的路径（包装后的对象只剩 message，code 丢了）。
  */
 export function isNoHttp(e) {
   if (!e) return false
   if (e.code === 'NO_HTTP') return true
-  return String(e.message || e).indexOf('本机型缺少网络能力') >= 0
+  return String(e.message || e).indexOf(NO_HTTP_TEXT) >= 0
 }
 
 // 合并业务 headers 与 Cookie 头（显式传了 Cookie 就不覆盖）

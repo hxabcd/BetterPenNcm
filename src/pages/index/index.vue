@@ -90,7 +90,8 @@ import { accentMixin } from '../../ui/mixins/accent.js';
 import { aIcon } from "../../assets/icons.js";
 import { BUILD_TAG } from "../../core/infra/buildInfo.js";
 import { log } from '../../core/infra/log.js';
-import { probe as capsProbe, gaps as capsGaps } from '../../core/platform/caps.js';
+import { httpMissing } from '../../core/platform/caps.js';
+import { NO_HTTP_TEXT } from '../../core/infra/net/request.js';
 import { pageFrameMixin } from '../../ui/mixins/frame.js';
 import { pageBusMixin } from '../../ui/mixins/pagebus.js';
 import { bindPageVis } from '../../ui/vis.js';
@@ -184,7 +185,7 @@ export default {
     // 而且它这时是唯一能进扫码的地方；已登录 → 优先让临时提示语说话，没有就显示昵称
     // （昵称来自 boot 拉的 profile，冷启动头两秒可能为空 → 兜底「已登录」）。
     statusText() {
-      if (this.noNet) return "本机型缺少网络能力";
+      if (this.noNet) return NO_HTTP_TEXT;
       if (!this.isLogged) return "未登录";
       return this.status || this.profile.nickname || "已登录";
     },
@@ -243,8 +244,8 @@ export default {
     // 本机型有没有网络通道：与登录态无关地先把首屏说清（未登录时下面的 loadPlaylists
     // 会直接 return，不经过任何请求，光靠 catch 补不上这个结论）。
     // caps 是唯一结论来源（core/platform/caps.js），这里只读它，不自己探测
-    capsProbe().then(function (m) {
-      if (capsGaps(m).indexOf("http") >= 0 && live) live.noNet = true;
+    httpMissing().then(function (missing) {
+      if (missing && live) live.noNet = true;
     });
 
     // 本地下载卡：下载活动订阅（进度）+ 计数（文件系统的真相；exec 一次别频繁调）

@@ -62,7 +62,8 @@ import { setAlbumSubscribed, albumSubscribed } from '../../services/ncm/subscrib
 import { toPlaylist, playNext, playNextText } from '../../services/player/acts.js'
 import { localAlbumView } from '../../services/player/localmeta.js'
 import { isOffline } from '../../core/infra/net/status.js'
-import { isNoHttp } from '../../core/infra/net/request.js'
+import { isNoHttp, NO_HTTP_TEXT } from '../../core/infra/net/request.js'
+import { httpMissing } from '../../core/platform/caps.js'
 import { ensureCover, coverKey, BIG_COVER } from '../../services/cover/cover.js'
 import { fmtDate, fmtSize, clipText } from '../../core/infra/format.js'
 import { downloadSongs, dlText, startText, resultText, spaceCheck, dlSig, dlApi } from '../../services/player/download.js'
@@ -203,8 +204,10 @@ export default {
       // 数据源二选一：有网 = 纯云端（不闪本地视图）；
       // 离线（系统 API global.isOnline()，见 net/status.js）= 直接本地索引，不发请求。
       // localOnly（从本地下载-专辑进入）= 在线也强制本地视图，只显示已下载曲目。
+      // ⚠ 缺 http 通道的机器也会被判成「离线」，所以这条短路里也要把能力缺口带上
+      const noHttp = await httpMissing()
       if (this.localOnly || (await isOffline())) {
-        await this.loadLocal()
+        await this.loadLocal(noHttp)
         return
       }
       try {
@@ -247,7 +250,7 @@ export default {
         }, BIG_COVER)
         log('album', '本地索引视图 ' + lv.album.name + ' 曲目=' + lv.songs.length)
       } else {
-        self.hint = noHttp ? '本机型缺少网络能力' : '无网络，且本地没有该专辑的记录'
+        self.hint = noHttp ? NO_HTTP_TEXT : '无网络，且本地没有该专辑的记录'
         log('album', '本地索引无记录 id=' + this.id)
       }
     },

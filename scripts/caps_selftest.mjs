@@ -32,12 +32,14 @@ const HTTP_OK = [
 // 平台缺模块时的真实现象（X3S / X5 上 import 直接抛）
 const HTTP_FAIL = 'throw new Error("could not load module filename http")\n'
 
-// bpnnet 的最小面：startRequest 立刻有结果（bridge.js 每 80ms 轮询 takeResult）
+// bpnnet 的最小面：startRequest 立刻有结果（bridge.js 每 80ms 轮询 takeResult）。
+// ⚠ ABI 要与真机一致：C 侧用 JS_NewCFunction 注册，所以 version / build 都是**函数**。
+// 曾经这里把 build 写成字符串，正好把「JS 侧当值读」的 bug 遮住了。
 const BPNNET_OK = [
   'let seq = 0',
   'const results = {}',
   'const b = {',
-  '  build: "1.0.0 test/tests",',
+  '  build: () => "1.0.0 test/tests",',
   '  version: () => "1.0.0",',
   '  startRequest() { const id = ++seq; results[id] = JSON.stringify({ status: 200, headers: "X-Test: 1\\r\\n", body: "ok" }); return id },',
   '  startDownload() { return 0 },',
@@ -112,10 +114,12 @@ async function runScenario(name, httpBody, bpnnetBody, expect) {
     const line = await caps.capsLine()
     console.log('    ' + line)
     truthy('一行结论里有 http=' + expect.http, line.indexOf('http=' + expect.http) >= 0)
-    truthy('一行结论带 narrow=', line.indexOf('narrow=') >= 0)
-    truthy('一行结论带 bpnnet=', line.indexOf('bpnnet=') >= 0)
+    truthy('一行结论以 narrow=0|1 收尾', / narrow=[01]$/.test(line))
     if (expect.bpnnet) {
+      // 只有真读到身份串才算数：via 里是函数源码/空串都必须判失败
       truthy('产物身份 = ' + expect.bpnnet, line.indexOf('bpnnet=ok(' + expect.bpnnet + ')') >= 0)
+    } else {
+      truthy('bpnnet 判 missing', line.indexOf('bpnnet=missing') >= 0)
     }
     if (expect.missing) {
       truthy('缺口清单含 http', caps.gaps(await caps.probe()).indexOf('http') >= 0)

@@ -37,7 +37,10 @@ export async function bridgeBuild() {
   const b = await bridge()
   if (!b) return ''
   try {
-    return b.build ? String(b.build) : ''
+    // bpnnet 用 JS_NewCFunction 注册导出，所以 build 是**函数**而不是字符串；
+    // 两种形态都认（旧产物没有 build → ''，将来的产物若改成属性也照样读得到）
+    const v = typeof b.build === 'function' ? b.build() : b.build
+    return v ? String(v) : ''
   } catch (e) {
     return ''
   }

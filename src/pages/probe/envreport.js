@@ -56,12 +56,12 @@ async function report() {
     log('env', 'geom FAIL ' + brief((e && e.message) || e, 120))
   }
 
-  // 3. 音频：能否 import soundPlayer、5 个信号对象在不在（探测本身在 services/player/sound.js，
-  //    全工程只有那里 import 这个裸模块）
+  // 3. 音频：能否取到实例、5 个信号对象在不在（探测在 services/player/sound.js，
+  //    播放路径上的 soundPlayer import 只在那里）
   try {
     const a = await probeAudio()
     log('env', 'audio ok=' + a.ok + ' signals=' + a.why +
-      (a.signals && a.signals.length !== 5 ? ' 缺=' + brief(missingSignals(a.signals), 160) : ''))
+      (a.missing && a.missing.length ? ' 缺=' + brief(a.missing.join(','), 160) : ''))
   } catch (e) {
     log('env', 'audio FAIL ' + brief((e && e.message) || e, 120))
   }
@@ -80,22 +80,6 @@ async function report() {
   log('env', 'DONE')
 }
 
-const ALL_SIGNALS = [
-  'mediaPlayerPositionChanged',
-  'mediaPlayerDurationChanged',
-  'mediaPlayerProgressChanged',
-  'mediaPlayerEndChanged',
-  'mediaPlayerEndWithErrorChanged'
-]
-
-function missingSignals(have) {
-  const out = []
-  for (let i = 0; i < ALL_SIGNALS.length; i++) {
-    if (!have || have.indexOf(ALL_SIGNALS[i]) < 0) out.push(ALL_SIGNALS[i])
-  }
-  return out.join(',')
-}
-
 // 宿主事实一律走 exec（一次 fork 几十到一百多毫秒，探针页不在乎；正式启动链绝不能这么干）
 async function hostFacts() {
   try {
@@ -112,14 +96,20 @@ async function hostFacts() {
     log('env', 'glibc FAIL ' + brief((e && e.message) || e, 120))
   }
 
-  // CA bundle：curlTlsFlag() 是唯一判据（'' = 有信任链，' -k' = 没有），
-  // 这里另外把目录内容打出来，因为它也是 issue #47「X3S 到底有没有 /etc/ssl/certs」要的证据
+  // CA bundle：curlTlsFlag() 是唯一判据（'' = 有信任链，' -k' = 没有）
   try {
     const flag = await curlTlsFlag()
     log('env', 'ca=' + (flag ? 'missing(-k)' : 'ok'))
+  } catch (e) {
+    log('env', 'ca FAIL ' + brief((e && e.message) || e, 120))
+  }
+
+  // 目录内容单独一段：它也是 issue #47「X3S 到底有没有 /etc/ssl/certs」要的证据，
+  // 不该因为上面那条挂了就一起不打
+  try {
     const names = await readNames('/etc/ssl/certs')
     log('env', 'certs 条目=' + names.length + ' ' + brief(names.slice(0, 12).join(','), 240))
   } catch (e) {
-    log('env', 'ca FAIL ' + brief((e && e.message) || e, 120))
+    log('env', 'certs FAIL ' + brief((e && e.message) || e, 120))
   }
 }

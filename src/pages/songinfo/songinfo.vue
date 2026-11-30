@@ -68,7 +68,8 @@ import { go, paramsFor } from '../../core/infra/nav.js'
 import { fetchSongInfo } from '../../services/ncm/api.js'
 import { localSongInfo } from '../../services/player/localmeta.js'
 import { isOffline } from '../../core/infra/net/status.js'
-import { isNoHttp } from '../../core/infra/net/request.js'
+import { isNoHttp, NO_HTTP_TEXT } from '../../core/infra/net/request.js'
+import { httpMissing } from '../../core/platform/caps.js'
 import { ensureCover, coverKey, BIG_COVER } from '../../services/cover/cover.js'
 import { aliasSuffix, fmtDur, fmtDate, isVipFee } from '../../core/infra/format.js'
 import { railBack, railBtn, ICON } from '../../ui/rail.js'
@@ -202,7 +203,8 @@ export default {
       // = 直接本地索引，不发请求
       if (await isOffline()) {
         if (this._dead || seq !== this._loadSeq) return
-        await this.loadLocal(id, seq)
+        // 缺 http 通道的机器也会被判成「离线」（见 net/status.js），这里要区分
+        await this.loadLocal(id, seq, await httpMissing())
         return
       }
       try {
@@ -240,7 +242,7 @@ export default {
         }, BIG_COVER)
         log('songinfo', '本地索引视图 ' + loc.song.name)
       } else {
-        self.sub = noHttp ? '本机型缺少网络能力' : '无网络，且本地没有这首歌的记录'
+        self.sub = noHttp ? NO_HTTP_TEXT : '无网络，且本地没有这首歌的记录'
         log('songinfo', '本地索引无记录 id=' + id)
       }
     },

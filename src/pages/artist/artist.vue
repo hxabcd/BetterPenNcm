@@ -83,7 +83,8 @@ import { fetchArtist, fetchArtistSongs, fetchArtistAlbums } from '../../services
 import { setArtistFollowed } from '../../services/ncm/subscribe.js'
 import { localArtistView } from '../../services/player/localmeta.js'
 import { isOffline } from '../../core/infra/net/status.js'
-import { isNoHttp } from '../../core/infra/net/request.js'
+import { isNoHttp, NO_HTTP_TEXT } from '../../core/infra/net/request.js'
+import { httpMissing } from '../../core/platform/caps.js'
 import { ensureCover, coverKey, BIG_COVER } from '../../services/cover/cover.js'
 import { resolveArtistPortrait, rememberArtistPortrait, portraitId } from '../../services/cover/artistavatar.js'
 import { clipText } from '../../core/infra/format.js'
@@ -214,7 +215,8 @@ export default {
       // localOnly（从本地下载-歌手进入）= 在线也强制本地视图，只显示已下载曲目。
       if (this.localOnly || (await isOffline())) {
         if (this._dead || seq !== this._loadSeq) return
-        await this.loadLocal(id, seq)
+        // 缺 http 通道的机器也会被判成「离线」，这条短路里也要把能力缺口带上
+        await this.loadLocal(id, seq, await httpMissing())
         return
       }
       // 三段各自独立，一段失败不影响其它；全挂说明断网 → 落本地索引
@@ -305,7 +307,7 @@ export default {
         }).catch(function () {})
         log('artist', '本地索引视图 ' + lv.songs.length + ' 首 / ' + lv.albums.length + ' 张')
       } else {
-        self.hint = noHttp ? '本机型缺少网络能力' : '无网络，且本地没有该歌手的记录'
+        self.hint = noHttp ? NO_HTTP_TEXT : '无网络，且本地没有该歌手的记录'
         self.albumHint = ''
         log('artist', '本地索引无记录 id=' + this.id)
       }

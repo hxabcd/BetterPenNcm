@@ -27,9 +27,7 @@
 
 #define BPNNET_VERSION "1.0.0"
 
-/* 产物身份：由 native/build-aarch64.sh / build-armhf.sh 用 -D 注入。
- * 没有它的时候，换机型只能从「import 成功 / 失败」反推「我是哪份产物」——
- * 缺能力时说不清是目录名没匹配上、还是装错了架构。 */
+/* 产物身份：由 native/build-*.sh 用 -D 注入，JS 侧读法见 src/core/platform/bridge.js 的 bridgeBuild() */
 #ifndef BPNNET_ARCH
 #define BPNNET_ARCH "unknown"
 #endif

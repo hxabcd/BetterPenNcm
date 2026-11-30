@@ -31,7 +31,7 @@ const NARROW_VIEW_W = 800
 /** 屏幕尺寸（**页面布局视口**）。读不到/不合理退回 1020×240。
  *  `src` 是「这份尺寸从哪来」：'env' = `$falcon.env` 给的；'fallback' = 退回 S7 基准
  *  （换机型时这是第一要看的比特：fallback 意味着环境变量字段名对不上，
- *  800 宽的机器会按 1020 排三列/四列，右沿直接溢出被裁）。 */
+ *  800 宽的机器会按 1020 排四列，右沿直接溢出被裁）。 */
 export function screenSize() {
   let w = SCREEN_W
   let h = SCREEN_H

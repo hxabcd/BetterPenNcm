@@ -183,7 +183,7 @@ export function ensureStateDb() {
   return ensureBank('state')
 }
 
-/** 通道是否可用（能打开状态库并建表）。给 caps.js 与探针页读，失败给 false 不抛 */
+/** 通道是否可用（能打开状态库并建表）。给 caps.js 读，失败给 false 不抛 */
 export function dbReady() {
   return ensureBank('state').then(
     function (db) {

@@ -13,7 +13,9 @@ from ctx import CHECKS, PROJ
 # ---- 第七道：分层方向校验（目录前缀 → 目录前缀的 import 边表）----
 # 轴定义见 _AXIS_OF，_DIR_RULES 是「每个轴允许 import 的目标轴集合」（R1-R6，违例即自检失败）：
 #   components 明确允许 → services（域组件编码域知识），但 chrome/ 追加禁止 → services（chrome 是跨应用框架候选）；
-#   core 内 platform → infra 限 log.js（万能底座，平台适配层也打日志）；其余 core→core 跨目录禁止。
+#   core/platform → core/infra 允许读「底座」（log / paths / net 这类平台无关的底层设施；
+#   db.js 读 paths.js、caps.js 读 net/request.js 都是这个形状）；platform → services 一律禁止
+#   （services 依赖 platform，反过来就是环）。core/infra → core/platform 也允许（infra 是上层）。
 # 豁免清单：一行一条 (文件, 说明符)。出现新违例要么改代码，要么带理由登记。
 LAYER_EXEMPT = {
 

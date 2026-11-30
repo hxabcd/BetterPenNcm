@@ -50,10 +50,12 @@ export async function httpVia() {
   return viaTag
 }
 
-// 「这台机器根本没有网络通道」—— 不是网络故障，别让引擎原文（cannot read request of null）
-// 冒到界面上：那句话只说明 h 是 null，看不出缺的是 http 裸模块还是 bpnnet
-export const NO_HTTP_TEXT = '本机型缺少网络能力'
-const NO_HTTP_MSG = NO_HTTP_TEXT + '：http 裸模块与 bpnnet 均不可用'
+// 「我们已知的两条网络通道都探不到」。措辞刻意不写成「本机缺少网络能力」：
+// 新机型更常见的情形是能力还在、只是调用形状不同（$falcon.jsapi.http.* 就是一例，
+// 它只回 body、不暴露响应头），那种情况该写适配器，而不是给这台机器定性。
+export const NO_HTTP_TEXT = '网络通道不可用'
+const NO_HTTP_MSG = NO_HTTP_TEXT + '：http 裸模块与 bpnnet 都探不到' +
+  '（不等于本机没有该能力，也可能是调用方式不同 —— 看 [caps] 的 jsapi 项）'
 
 function noHttp() {
   const e = new Error(NO_HTTP_MSG)
@@ -84,6 +86,7 @@ async function buildHeaders(extra) {
 export async function request(opts) {
   const h = await getHttp()
   // 通道全缺时先翻译：不记账（缺通道不是网络状态），也不把 null 原样交给引擎去炸
+  // （引擎原文是 cannot read request of null，看不出缺的是 http 裸模块还是 bpnnet）
   if (!h) throw noHttp()
   const headers = await buildHeaders(opts.headers)
   let r

@@ -63,6 +63,13 @@ const BPNNET_FAIL = 'throw new Error("could not load module filename bpnnet")\n'
 const SPEC_HTTP = /import\(\s*(['"])http\1\s*\)/g
 const SPEC_BPNNET = /import\(\s*(['"])bpnnet\1\s*\)/g
 
+// 平台全局：$falcon.env 决定视口来源，$falcon.jsapi 是点号展平的 API 表。
+// jsapi 那一项是矩阵里唯一回答「是缺能力，还是调用方式不同」的地方 —— 必须有覆盖。
+globalThis.$falcon = {
+  env: { screenWidth: 800, screenHeight: 480 },
+  jsapi: { 'http.request': 1, 'http.get': 1, 'storage.setStorage': 1 }
+}
+
 // 每个场景一份独立副本：模块按 URL 缓存，共用一份就测不出第二种组合
 async function stage(name, httpBody, bpnnetBody) {
   const box = await fsp.mkdtemp(path.join(os.tmpdir(), 'bpncm-caps-' + name + '-'))
@@ -115,7 +122,11 @@ async function runScenario(name, httpBody, bpnnetBody, expect) {
     console.log('    ' + line)
     truthy('一行结论里有 http=' + expect.http, line.indexOf('http=' + expect.http) >= 0)
     truthy('一行结论里没有换行（换行会把日志折成多行）', line.indexOf('\n') < 0 && line.indexOf('\r') < 0)
-    truthy('一行结论以 narrow=0|1 收尾', / narrow=[01]$/.test(line))
+    truthy('一行结论以 narrow=1 收尾（800 宽族）', / narrow=1$/.test(line))
+    // 视口与 jsapi 是「换机型判读」的两条主线：800x480 的 env 要被换算成 800x254
+    truthy('viewport 来自 env 且按窄屏族换算', line.indexOf('viewport=ok(800x254 src=env)') >= 0)
+    // 裸模块与 bpnnet 都缺时，jsapi 仍应有 http 族 —— 这正是「调用方式不同」的证据
+    truthy('jsapi 报出 http 族（能力可能以别的形状存在）', line.indexOf('jsapi=ok(http:2') >= 0)
     if (expect.bpnnet) {
       // 只有真读到身份串才算数：via 里是函数源码/空串都必须判失败
       truthy('产物身份 = ' + expect.bpnnet, line.indexOf('bpnnet=ok(' + expect.bpnnet + ')') >= 0)
@@ -138,7 +149,11 @@ async function runScenario(name, httpBody, bpnnetBody, expect) {
       }
       truthy('request() 抛错', !!err)
       truthy('错误可被 isNoHttp 识别', req.isNoHttp(err))
-      truthy('错误文本说清缺什么', String((err && err.message) || '').indexOf('本机型缺少网络能力') >= 0)
+      // 措辞刻意不写「本机缺少网络能力」：已知通道探不到 ≠ 机器没有这个能力
+      truthy('错误文本说清「哪条通道都探不到」', String((err && err.message) || '').indexOf('网络通道不可用') >= 0)
+      // 断言的是「保留免责那句」：谁把文案改成朴素的「本机没有这个能力」，这条就红
+      truthy('错误文本保留「不等于本机没有该能力」的免责',
+        String((err && err.message) || '').indexOf('不等于本机没有该能力') >= 0)
       truthy('错误不是引擎原文（无 "request of null"）',
         String((err && err.message) || '').indexOf('request of null') < 0)
       truthy('isNoHttp 不误判普通错误', req.isNoHttp(new Error('timeout')) === false)

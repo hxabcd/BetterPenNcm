@@ -47,6 +47,20 @@ async function report() {
     log('env', 'falcon.env FAIL ' + brief((e && e.message) || e, 120))
   }
 
+  // 1b. $falcon.jsapi 的点号键全清：裸模块缺了的时候，「能力是不是以另一种形状存在」
+  // 只能靠这份清单回答（`[caps]` 的 jsapi 项只给各族数量）。写适配器时键名就是入口
+  try {
+    /* global $falcon */
+    const j = ($falcon && $falcon.jsapi) || null
+    const keys = []
+    if (j) {
+      for (const k in j) keys.push(k)
+    }
+    log('env', 'jsapi 键数=' + keys.length + ' ' + brief(keys.join(','), 500))
+  } catch (e) {
+    log('env', 'jsapi FAIL ' + brief((e && e.message) || e, 120))
+  }
+
   // 2. 几何一行：视口、1vh、窄屏族判定、内容区宽度
   try {
     const s = screenSize()

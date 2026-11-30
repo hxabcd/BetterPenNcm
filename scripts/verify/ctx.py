@@ -34,9 +34,10 @@ CHECKS = [
     # （cannot read request of null）冒到界面上。
     ('src/core/platform/caps.js', ['export function probe(', 'export function summarize(',
                                    'export async function capsLine(', 'export function gaps(',
-                                   "'http', 'fs', 'exec', 'sqlite', 'curl', 'ca', 'viewport', 'bpnnet'"]),
+                                   'JSAPI_FAMILIES', 'jsapiTable(',
+                                   "'http', 'fs', 'exec', 'sqlite', 'curl', 'ca', 'viewport', 'jsapi', 'bpnnet'"]),
     ('src/core/infra/net/request.js', ['export async function httpVia(', 'export function isNoHttp(',
-                                       "code = 'NO_HTTP'", '本机型缺少网络能力']),
+                                       "code = 'NO_HTTP'", '网络通道不可用']),
     ('src/core/infra/log.js', ['announceDeadChannel', '本机型没有 http 通道']),
 
     ('src/core/infra/boot.js', ['背景色/主题色同理', 'capsLine()', "log('caps'"]),

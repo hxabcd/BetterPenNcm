@@ -1,6 +1,11 @@
 // 机型能力矩阵 —— 换一台没见过的笔时，第一件要看的东西。
 // 只做两件事：读各入口自己的通道结论（不另建探测口径，同一能力不许有两个真相），
-// 把结论压成一行。三档：ok = 有通道；degraded = 能用但要额外条件；missing = 缺口。
+// 把结论压成一行。三档，**说的是「我们已知的通道」，不是「这台机器有什么」**：
+//   ok       = 某条已知通道可用
+//   degraded = 能用，但要额外条件（无 CA → curl 补 -k；env 读不到 → 退回 S7 基准）
+//   missing  = **已知通道全探不到**。这不等于机器没有这个能力 —— 更常见的是它把能力
+//              以别的形状提供（例如 `$falcon.jsapi.http.*` 只回 body、不暴露响应头），
+//              所以矩阵里单独有 jsapi 一项：它回答「是不是我们的调用方式不对」。
 //
 // ⚠ 本文件在 platform 层、**不 import services**：音频（soundPlayer）的能力在
 // services/player/sound.js 的 probeAudio()，由探针页直接调（platform → services 是反向依赖，
@@ -17,7 +22,10 @@ import { screenSize, isNarrow } from './viewport.js'
 import { httpVia } from '../infra/net/request.js'
 
 /** 一行的字段顺序（与 docs 里的示例一致，便于逐字比对） */
-const ORDER = ['http', 'fs', 'exec', 'sqlite', 'curl', 'ca', 'viewport', 'bpnnet']
+const ORDER = ['http', 'fs', 'exec', 'sqlite', 'curl', 'ca', 'viewport', 'jsapi', 'bpnnet']
+
+/** 我们要看的那几族：裸模块缺了但 jsapi 里有同名前缀，就是「调用方式不同」而不是「缺能力」 */
+const JSAPI_FAMILIES = ['http', 'fs', 'process', 'sqlite3', 'storage', 'soundPlayer']
 
 let pending = null
 
@@ -40,21 +48,21 @@ async function detect() {
 
   out.http = await one(async function () {
     const v = await httpVia()
-    return v ? mk('ok', v) : mk('missing', '', '两通道均不可用')
+    return v ? mk('ok', v) : mk('missing', '', '已知通道均不可用')
   })
 
   out.fs = await one(async function () {
     const v = await fsVia()
-    return v ? mk('ok', v) : mk('missing', '', '两通道均不可用')
+    return v ? mk('ok', v) : mk('missing', '', '已知通道均不可用')
   })
 
   out.exec = await one(async function () {
     const v = await procVia()
-    return v ? mk('ok', v) : mk('missing', '', '两通道均不可用')
+    return v ? mk('ok', v) : mk('missing', '', '已知通道均不可用')
   })
 
   out.sqlite = await one(async function () {
-    return (await dbReady()) ? mk('ok') : mk('missing', '', '无原生模块')
+    return (await dbReady()) ? mk('ok') : mk('missing', '', '原生模块打不开')
   })
 
   out.curl = await one(async function () {
@@ -74,6 +82,25 @@ async function detect() {
     return mk(s.src === 'env' ? 'ok' : 'degraded', s.w + 'x' + s.h, 'src=' + s.src)
   })
 
+  // 「能力可能还在，只是形状不同」：$falcon.jsapi 是点号展平的 API 表（编译期把
+  // import '$jsapi/x' 换成 $falcon.jsapi['x']），X3S/X5 的 http.* 就在这里，只是不暴露响应头。
+  // 所以这一项只报**有哪些族**，不下「有没有能力」的判决。
+  out.jsapi = await one(async function () {
+    const j = jsapiTable()
+    if (!j) return mk('missing', '', '无 $falcon.jsapi 表')
+    const found = []
+    for (let i = 0; i < JSAPI_FAMILIES.length; i++) {
+      const fam = JSAPI_FAMILIES[i]
+      let n = 0
+      for (const k in j) {
+        // 表里的键是 'http.request' 这种点号路径；比较区分大小写（soundPlayer 就是驼峰）
+        if (k === fam || k.indexOf(fam + '.') === 0) n++
+      }
+      if (n) found.push(fam + ':' + n)
+    }
+    return found.length ? mk('ok', found.join(',')) : mk('missing', '', '无相关族')
+  })
+
   out.bpnnet = await one(async function () {
     const b = await bridge()
     if (!b) return mk('missing', '', '未加载')
@@ -81,6 +108,17 @@ async function detect() {
   })
 
   return out
+}
+
+/** $falcon.jsapi 表；拿不到给 null（它不是模块，只能直接读全局） */
+function jsapiTable() {
+  try {
+    /* global $falcon */
+    const j = $falcon && $falcon.jsapi
+    return j && typeof j === 'object' ? j : null
+  } catch (e) {
+    return null
+  }
 }
 
 /** 探测一次（进程内缓存）。永不 reject：失败项各自记成 missing。 */

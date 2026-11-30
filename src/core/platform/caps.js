@@ -1,0 +1,123 @@
+// 机型能力矩阵 —— 换一台没见过的笔时，第一件要看的东西。
+// 只做两件事：读各入口自己的通道结论（不另建探测口径，同一能力不许有两个真相），
+// 把结论压成一行。三档：ok = 有通道；degraded = 能用但要额外条件；missing = 缺口。
+//
+// ⚠ 本文件在 platform 层、**不 import services**：音频（soundPlayer）的能力在
+// services/player/sound.js 的 probeAudio()，由探针页直接调（platform → services 是反向依赖，
+// 见 scripts/verify/check7_layers.py）。同理 bpnnet 模块名的 import 宿在 bridge.js。
+//
+// 探测会 fork 一次（exec 的 has('curl')），所以只在启动与探针页各调用一次，结果缓存。
+
+import { bridge, bridgeBuild } from './bridge.js'
+import { fsVia } from './fsutil.js'
+import { procVia, has } from './exec.js'
+import { dbReady } from './db.js'
+import { curlTlsFlag } from './curl.js'
+import { screenSize, isNarrow } from './viewport.js'
+import { httpVia } from '../infra/net/request.js'
+
+/** 一行的字段顺序（与 docs 里的示例一致，便于逐字比对） */
+const ORDER = ['http', 'fs', 'exec', 'sqlite', 'curl', 'ca', 'viewport', 'bpnnet']
+
+let pending = null
+
+function mk(state, via, why) {
+  return { state: state, via: via || '', why: why || '' }
+}
+
+// 每项独立兜底：一条挂掉不该把整行结论带走 —— bring-up 时最有用的信息恰恰是「哪条挂了」
+async function one(fn) {
+  try {
+    return await fn()
+  } catch (e) {
+    return mk('missing', '', (e && e.message) || String(e))
+  }
+}
+
+async function detect() {
+  const out = {}
+
+  out.http = await one(async function () {
+    const v = await httpVia()
+    return v ? mk('ok', v) : mk('missing', '', 'http 裸模块与 bpnnet 均不可用')
+  })
+
+  out.fs = await one(async function () {
+    const v = await fsVia()
+    return v ? mk('ok', v) : mk('missing', '', 'fs 裸模块与 bpnnet 均不可用')
+  })
+
+  out.exec = await one(async function () {
+    const v = await procVia()
+    return v ? mk('ok', v) : mk('missing', '', 'process 裸模块与 bpnnet 均不可用')
+  })
+
+  out.sqlite = await one(async function () {
+    return (await dbReady()) ? mk('ok') : mk('missing', '', 'sqlite3 原生模块不可用，两库按空库跑')
+  })
+
+  out.curl = await one(async function () {
+    return (await has('curl')) ? mk('ok') : mk('missing', '', 'PATH 上没有 curl，下载引擎与 weapi 都不通')
+  })
+
+  // 无 CA bundle 不是错误：curl.js 会补 -k，所以是 degraded 而不是 missing
+  out.ca = await one(async function () {
+    const flag = await curlTlsFlag()
+    return flag ? mk('degraded', flag.trim()) : mk('ok')
+  })
+
+  out.viewport = await one(async function () {
+    const s = screenSize()
+    // src=fallback 意味着 $falcon.env 的宽高字段名对不上：800 宽的机器会按 1020 排四列
+    // （右沿溢出被裁），这是换机型时第二要看的比特
+    return mk(s.src === 'env' ? 'ok' : 'degraded', s.w + 'x' + s.h, 'src=' + s.src)
+  })
+
+  out.bpnnet = await one(async function () {
+    const b = await bridge()
+    if (!b) return mk('missing', '', '原生扩展没加载（libs/<arch>-<sku>/ 目录名与固件不匹配？）')
+    return mk('ok', (await bridgeBuild()) || 'unversioned')
+  })
+
+  return out
+}
+
+/** 探测一次（进程内缓存）。永不 reject：失败项各自记成 missing。 */
+export function probe() {
+  if (!pending) pending = detect()
+  return pending
+}
+
+/** 矩阵 → 一行结论。探针页也用它，保证屏幕、日志、文档三处格式一致。 */
+export function summarize(m) {
+  const parts = []
+  for (let i = 0; i < ORDER.length; i++) {
+    const k = ORDER[i]
+    const it = (m && m[k]) || mk('missing')
+    if (it.state === 'missing') {
+      parts.push(k + '=missing')
+      continue
+    }
+    const tags = []
+    if (it.via) tags.push(it.via)
+    if (it.why) tags.push(it.why)
+    parts.push(k + '=' + it.state + (tags.length ? '(' + tags.join(' ') + ')' : ''))
+  }
+  parts.push('narrow=' + (isNarrow() ? 1 : 0))
+  return parts.join(' ')
+}
+
+/** 探测并压成一行（调用方一般只想要这个） */
+export async function capsLine() {
+  return summarize(await probe())
+}
+
+/** 缺口的名字列表（给页面文案/验收矩阵用；空数组 = 没有缺口） */
+export function gaps(m) {
+  const out = []
+  for (let i = 0; i < ORDER.length; i++) {
+    const it = (m && m[ORDER[i]]) || mk('missing')
+    if (it.state !== 'ok') out.push(ORDER[i])
+  }
+  return out
+}

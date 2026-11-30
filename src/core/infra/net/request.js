@@ -15,6 +15,8 @@ import { load as loadCookies, header as cookieHeader, absorbHeaders } from './co
 import { reportNet } from './status.js'
 
 let httpReady = null
+// 通道来源：'bare'（平台 http 裸模块）/ 'bridge'（bpnnet 的 libcurl）/ null（都没有）
+let viaTag = null
 
 // http 模块句柄。X3S / X5 没有 http 裸模块 → 回退到原生桥 bridgeHttp()
 // （libcurl + 收响应头，Cookie 会话可维护）；S7 行为不变
@@ -27,14 +29,45 @@ async function loadHttp() {
   try {
     const m = await import('http')
     const mod = (m && m.default) || m
-    if (mod && typeof mod.request === 'function') return mod
+    if (mod && typeof mod.request === 'function') {
+      viaTag = 'bare'
+      return mod
+    }
   } catch (e) {}
   try {
     const b = await import('../../platform/bridge.js')
-    return await b.bridgeHttp()
+    const bh = await b.bridgeHttp()
+    if (bh) viaTag = 'bridge'
+    return bh
   } catch (e) {
     return null
   }
+}
+
+/** 网络走的是哪条通道（'bare' / 'bridge' / null）；会触发一次探测 */
+export async function httpVia() {
+  await getHttp()
+  return viaTag
+}
+
+// 「这台机器根本没有网络通道」—— 不是网络故障，别让引擎原文（cannot read request of null）
+// 冒到界面上：那句话只说明 h 是 null，看不出缺的是 http 裸模块还是 bpnnet
+const NO_HTTP_MSG = '本机型缺少网络能力：http 裸模块与 bpnnet 均不可用'
+
+function noHttp() {
+  const e = new Error(NO_HTTP_MSG)
+  e.code = 'NO_HTTP'
+  return e
+}
+
+/**
+ * 这个错误是不是「本机型没有网络通道」。同时认 code 与文本：错误对象过框架桥接后
+ * 只剩 message（见 src/app.js 的 errText 注释），只有 code 会漏判。
+ */
+export function isNoHttp(e) {
+  if (!e) return false
+  if (e.code === 'NO_HTTP') return true
+  return String(e.message || e).indexOf('本机型缺少网络能力') >= 0
 }
 
 // 合并业务 headers 与 Cookie 头（显式传了 Cookie 就不覆盖）
@@ -49,6 +82,8 @@ async function buildHeaders(extra) {
 // 通用请求；opts: {url, method, headers, data, timeout, raw}。raw=true 时额外返回原始响应对象（排查用）
 export async function request(opts) {
   const h = await getHttp()
+  // 通道全缺时先翻译：不记账（缺通道不是网络状态），也不把 null 原样交给引擎去炸
+  if (!h) throw noHttp()
   const headers = await buildHeaders(opts.headers)
   let r
   try {
@@ -111,6 +146,7 @@ export async function postForm(url, payload, opts) {
 //  （记账只由 API 请求驱动，见 status.js）
 export async function download(opts) {
   const h = await getHttp()
+  if (!h) throw noHttp()
   const headers = await buildHeaders(opts.headers)
   const r = await h.download({
     url: opts.url,

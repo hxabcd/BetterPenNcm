@@ -24,8 +24,11 @@ mkdir -p "$OUT_DIR"
 # -g0 不生成 DWARF（避免本机绝对路径进 .so）；-Wl,-s 只 strip 符号表、保留 .dynsym 导出。
 # 链接 stubs-aarch64 里的设备原件只为满足链接期符号解析：libquickjs 由宿主已加载，
 # libcurl/libsqlite3 由 /usr/lib 同名 SONAME 满足。
+# -DBPNNET_ARCH/-DBPNNET_SKU 把产物身份编进去（bpnnet.build 导出），换机型时一眼能看出
+# 加载的是哪份产物，而不是只知道「import 成功了」。
 "$ZIG" cc \
   -target aarch64-linux-gnu.2.29 -O2 -g0 -Wl,-s \
+  -DBPNNET_ARCH='"aarch64"' -DBPNNET_SKU='"cherry3566"' \
   -fPIC -shared -fvisibility=hidden \
   -I "$ROOT/native/iot-miniapp-sdk/include" \
   -o "$OUT" \

@@ -12,6 +12,7 @@ import { importFromFile, load as loadCookies, names as cookieNames } from './net
 import { cachedProfile, loggedIn, fetchProfile } from '../../services/ncm/login.js'
 import { pullAll as autoPullLocalLists } from '../../services/player/locallists.js'
 import { reconcileDownloads, resumePendingDownloads } from '../../services/player/download.js'
+import { capsLine } from '../../core/platform/caps.js'
 import { log } from './log.js'
 
 let promise = null
@@ -26,6 +27,17 @@ async function prepareStore() {
 }
 
 async function run() {
+  // 机型能力一行结论：换一台没见过的笔时，先看这条知道缺什么（不是猜机型名）。
+  // 不 await —— 探测里有一次 has('curl') 的 fork（真机 92~139ms），启动链不能被它拖住
+  capsLine().then(
+    function (s) {
+      log('caps', s)
+    },
+    function (e) {
+      log('caps', '探测异常 ' + ((e && e.message) || e))
+    }
+  )
+
   await prepareStore()
 
   // 两个库都建表：索引库（可重建）+ 状态库（配置/凭据/会话/元数据/歌词）。

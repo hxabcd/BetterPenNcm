@@ -7,6 +7,7 @@ import { stats } from '../../services/player/cache.js';
 import { dlSig } from '../../services/player/download.js';
 import { fmtSize } from '../../core/infra/format.js';
 import { evtJson } from '../../core/infra/events.js';
+import { isNoHttp } from '../../core/infra/net/request.js';
 import { log } from '../../core/infra/log.js';
 
 export const homeDataMixin = {
@@ -62,6 +63,8 @@ export const homeDataMixin = {
         self.status = "";
         log("index", "歌单: 创建=" + created + "（含我喜欢 " + (r.liked ? 1 : 0) + "）收藏=" + r.subscribed.length);
       } catch (e) {
+        // 通道整个缺失不是「加载失败」：文案要说清是机型能力缺口（见 statusText）
+        if (isNoHttp(e)) self.noNet = true;
         self.status = "歌单加载失败";
         log("index", "歌单加载失败 " + ((e && e.message) || e));
       }
@@ -87,6 +90,7 @@ export const homeDataMixin = {
         log("index", "每日推荐卡: 今日 " + this.recCount + " 首");
       } catch (e) {
         if (this._dead) return;
+        if (isNoHttp(e)) this.noNet = true;
         this.recCount = "加载失败";
         log("index", "每日推荐加载失败 " + ((e && e.message) || e));
       }

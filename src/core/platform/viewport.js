@@ -28,10 +28,14 @@ const NARROW_W = 900
 const NARROW_H = 254
 const NARROW_VIEW_W = 800
 
-/** 屏幕尺寸（**页面布局视口**）。读不到/不合理退回 1020×240。 */
+/** 屏幕尺寸（**页面布局视口**）。读不到/不合理退回 1020×240。
+ *  `src` 是「这份尺寸从哪来」：'env' = `$falcon.env` 给的；'fallback' = 退回 S7 基准
+ *  （换机型时这是第一要看的比特：fallback 意味着环境变量字段名对不上，
+ *  800 宽的机器会按 1020 排三列/四列，右沿直接溢出被裁）。 */
 export function screenSize() {
   let w = SCREEN_W
   let h = SCREEN_H
+  let src = 'fallback'
   try {
     /* global $falcon */
     const e = $falcon.env || {}
@@ -40,13 +44,14 @@ export function screenSize() {
     if (ew > 0 && eh > 0) {
       w = Math.max(ew, eh)
       h = Math.min(ew, eh)
+      src = 'env'
     }
   } catch (err) {}
   if (w > 0 && w <= NARROW_W) {
     w = NARROW_VIEW_W
     h = NARROW_H
   }
-  return { w: w, h: h }
+  return { w: w, h: h, src: src }
 }
 
 /** 1vh 的像素值（S7 2.4 / X3S·X5 2.54） */

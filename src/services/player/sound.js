@@ -80,3 +80,38 @@ export function bindEvents(h) {
   handlers = h || {}
   wireIfReady(inst)
 }
+
+/**
+ * 音频能力探测（探针页与 caps 摘要用，不进正式播放流程）：
+ * 能不能 import、能不能 new、5 个信号对象在不在。
+ * 放在这里而不是另有探测点，是因为 `soundPlayer` 裸模块全工程只许本文件 import。
+ */
+export async function probeAudio() {
+  let M = null
+  try {
+    const m = await import('soundPlayer')
+    M = (m && m.default) || m
+  } catch (e) {
+    return { ok: false, why: 'import 失败：' + ((e && e.message) || e), signals: [] }
+  }
+  const K = (M && M.SoundPlayer) || M
+  if (typeof K !== 'function') return { ok: false, why: '模块里没有 SoundPlayer 构造器', signals: [] }
+  let sp = null
+  try {
+    sp = new K()
+  } catch (e) {
+    return { ok: false, why: 'new SoundPlayer 失败：' + ((e && e.message) || e), signals: [] }
+  }
+  const signals = []
+  for (let i = 0; i < EVENTS.length; i++) {
+    try {
+      const sig = sp[EVENTS[i]]
+      if (sig && typeof sig.on === 'function') signals.push(EVENTS[i])
+    } catch (e) {}
+  }
+  return {
+    ok: signals.length === EVENTS.length,
+    why: signals.length + '/' + EVENTS.length,
+    signals: signals
+  }
+}

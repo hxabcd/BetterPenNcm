@@ -62,6 +62,7 @@ import { setAlbumSubscribed, albumSubscribed } from '../../services/ncm/subscrib
 import { toPlaylist, playNext, playNextText } from '../../services/player/acts.js'
 import { localAlbumView } from '../../services/player/localmeta.js'
 import { isOffline } from '../../core/infra/net/status.js'
+import { isNoHttp } from '../../core/infra/net/request.js'
 import { ensureCover, coverKey, BIG_COVER } from '../../services/cover/cover.js'
 import { fmtDate, fmtSize, clipText } from '../../core/infra/format.js'
 import { downloadSongs, dlText, startText, resultText, spaceCheck, dlSig, dlApi } from '../../services/player/download.js'
@@ -220,13 +221,15 @@ export default {
         log('album', '就绪 ' + r.album.name + ' 曲目=' + r.songs.length)
         self.loadSubscribed() // 收藏键的状态（拿不到就按未收藏显示）
       } catch (e) {
-        // 请求失败（系统说在线也没拿到）→ 直接落本地
-        await this.loadLocal()
+        // 请求失败（系统说在线也没拿到）→ 直接落本地；通道整个缺失要单独说清，
+        // 否则「无网络，且本地没有」会把「本机型没这个能力」误导成网络问题
+        await this.loadLocal(isNoHttp(e))
         log('album', '网络失败，落本地索引：' + ((e && e.message) || e))
       }
     },
-    /** 本地索引视图（离线）：只显示本地索引里该专辑的已下载曲目（按 碟/音轨号 排序） */
-    async loadLocal() {
+    /** 本地索引视图（离线）：只显示本地索引里该专辑的已下载曲目（按 碟/音轨号 排序）
+     *  noHttp = 落本地是因为「本机型没有网络通道」，不是网络故障 */
+    async loadLocal(noHttp) {
       const self = this
       let lv = null
       try {
@@ -244,7 +247,7 @@ export default {
         }, BIG_COVER)
         log('album', '本地索引视图 ' + lv.album.name + ' 曲目=' + lv.songs.length)
       } else {
-        self.hint = '无网络，且本地没有该专辑的记录'
+        self.hint = noHttp ? '本机型缺少网络能力' : '无网络，且本地没有该专辑的记录'
         log('album', '本地索引无记录 id=' + this.id)
       }
     },

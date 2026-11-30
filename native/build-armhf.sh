@@ -36,6 +36,7 @@ mkdir -p "$OUT_DIR"
 # 加了之后 stat/fstat 走 __xstat64，与设备 libc 的版本常量对得上。aarch64 不需要（LP64 本来就是 64 位）。
 "$ZIG" cc \
   -target arm-linux-gnueabihf.2.23 -O2 -g0 -Wl,-s \
+  -DBPNNET_ARCH='"arm"' -DBPNNET_SKU='"coco"' \
   -D_FILE_OFFSET_BITS=64 \
   -Wl,--version-script="$ROOT/native/exports.map" \
   -fPIC -shared -fvisibility=hidden \

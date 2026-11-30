@@ -2,10 +2,11 @@
 # -*- coding: utf-8 -*-
 """把一个已构建的 .amr 重打成「无 sku」形态，作为新机型的试探包。
 
-平台按 `<arch>-<sku>` 选包内的 `libs/` 目录，sku 是固件编译期常量
-（`JQUICK_TARGET_SKU`）：X3S = `arm64-cherry3566`、X5 = `arm-coco`。sku 猜错的
-表现是静默不加载（`import('bpnnet')` 直接抛错），没有中间态。这个脚本产出
-`libs/<arch>/` 形态的包，用来把「产物层不对」和「命名层不对」分开：
+平台按 `<arch>-<sku>` 选包内的 `libs/` 目录，sku 在编平台侧组件时用
+`-DJQUICK_TARGET_SKU=` 指定（工作区 `docs/posc-docs/jsapi/arch.md:20-30`）：
+X3S = `arm64-cherry3566`、X5 = `arm-coco`。sku 猜错的表现是静默不加载
+（`import('bpnnet')` 直接抛错），没有中间态。这个脚本产出 `libs/<arch>/` 形态的
+包，用来把「产物层不对」和「命名层不对」分开：
 
   能加载   → 架构与产物对，只是 sku 命名问题
   不能加载 → 产物层本身不对
@@ -16,14 +17,17 @@
 用法：
   python scripts/nosku_probe.py build/8000200708310039.0_1_0.amr
   python scripts/nosku_probe.py <包> -o /tmp/x.amr
+  python scripts/nosku_probe.py <包> --keep-sku     # 两种形态并存，验优先级
 
-输出默认落 `build/nosku/<原文件名>`。装它用探针 appid 的包，别拿正式 appid 试：
+输出默认落 `build/nosku/<原文件名>`。装机要给**显式路径**：`devctl install` 带
+`--appid` 时只在 `build/` 平铺找最新的包，会把带 sku 的原包装回去。用探针 appid 的包试，
+别拿正式 appid：
+
   bash scripts/build_probe.sh
   python scripts/nosku_probe.py build/<探针appid>.*.amr
-  bash scripts/install.sh --appid <探针appid> --no-build
+  bash scripts/install.sh build/nosku/<探针appid>.*.amr --no-build
 """
 import argparse
-import hashlib
 import json
 import os
 import sys
@@ -34,6 +38,8 @@ try:
     sys.stderr.reconfigure(encoding="utf-8")
 except Exception:
     pass
+
+PROJ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 包内 libs/ 下这一层才是平台目录；其余（如 libs/libjsapi_x.so）是拍平后的形态
 LIBS_PREFIX = "libs/"
@@ -54,11 +60,15 @@ def platform_map(names):
             continue
         dirs.add(parts[1])
 
+    plain = {d for d in dirs if "-" not in d}
     out = {}
     target_owner = {}
     for d in sorted(dirs):
-        if "-" not in d:
-            continue  # 已经是无 sku 形态
+        if d in plain:
+            raise PackError(
+                "包里已有无 sku 平台目录 %s%s/，再改名会与之重名（现有：%s）"
+                % (LIBS_PREFIX, d, ", ".join(sorted(dirs)))
+            )
         arch = d.split("-", 1)[0]
         if arch in target_owner:
             raise PackError(
@@ -87,30 +97,42 @@ def rename_entry(name, plat):
     return "%s%s/%s" % (LIBS_PREFIX, arch, parts[2])
 
 
-def md5(data):
-    return hashlib.md5(data).hexdigest()
+def repack(src, dst, plat, keep_sku=False):
+    """写新包。返回新增/改名的 `.so` 条目数。
 
-
-def repack(src, dst, plat):
-    """写新包并逐条核对 cert。返回改写条目数。"""
+    keep_sku=True 时原目录原样保留，另外复制一份无 sku 的路径 —— 用来产
+    「两种形态并存」的包，验装机时优先选谁。
+    """
     changed = 0
     with zipfile.ZipFile(src) as zi, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zo:
         for item in zi.infolist():
             data = zi.read(item.filename)
+            if item.filename == "manifest.json":
+                data = rewrite_manifest(data, plat, keep_sku)
+                zo.writestr(make_info("manifest.json", item), data)
+                continue
             new = rename_entry(item.filename, plat)
             if new != item.filename:
                 changed += 1
-            if item.filename == "manifest.json":
-                data = rewrite_manifest(data, plat, zi)
-            info = zipfile.ZipInfo(new, date_time=item.date_time)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = item.external_attr
-            zo.writestr(info, data)
+                if keep_sku:
+                    zo.writestr(make_info(item.filename, item), data)
+            zo.writestr(make_info(new, item), data)
     return changed
 
 
-def rewrite_manifest(raw, plat, zi):
-    """只改 cert 的键，size/md5 原样保留（改名不动内容）。"""
+def make_info(name, item):
+    info = zipfile.ZipInfo(name, date_time=item.date_time)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.external_attr = item.external_attr
+    return info
+
+
+def rewrite_manifest(raw, plat, keep_sku=False):
+    """只改 cert 的键，size/md5 原样保留（改名不动内容）。
+
+    cert 的完整性校验不在这里做 —— `devctl inspect <包>` 已经是这件事的唯一实现，
+    重打包后用它验一次即可。
+    """
     try:
         m = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as exc:
@@ -119,19 +141,14 @@ def rewrite_manifest(raw, plat, zi):
     if not isinstance(cert, dict):
         raise PackError("manifest.json 没有 cert 表（不是有效 .amr）")
 
-    # cert 只改键、不改 size/md5（改名不动内容）；改之前先按原键核对一遍，
-    # 输入包本来就不自洽的话不产出半成品
     moved = {}
     for key, spec in cert.items():
-        actual = md5(zi.read(key))
-        if spec.get("md5") and actual != spec["md5"]:
-            raise PackError("输入包的 cert 与实际内容不符：%s" % key)
-        if spec.get("size") is not None and len(zi.read(key)) != spec["size"]:
-            raise PackError("输入包的 cert 大小与实际不符：%s" % key)
         new = rename_entry(key, plat)
         if new in moved:
             raise PackError("cert 键重名：%s" % new)
         moved[new] = spec
+        if keep_sku and new != key:
+            moved[key] = spec
     m["cert"] = moved
     return json.dumps(m, ensure_ascii=False).encode("utf-8")
 
@@ -140,6 +157,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="把 .amr 重打成无 sku 的 libs/<arch>/ 形态")
     ap.add_argument("amr", help="已构建的 .amr")
     ap.add_argument("-o", "--out", help="输出路径（默认 build/nosku/<原文件名>）")
+    ap.add_argument("--keep-sku", action="store_true",
+                    help="保留带 sku 的目录，产出两种形态并存的包（验证「同时存在时选谁」）")
     args = ap.parse_args(argv)
 
     src = os.path.abspath(args.amr)
@@ -151,7 +170,7 @@ def main(argv=None):
         return 2
 
     dst = os.path.abspath(args.out) if args.out else os.path.join(
-        os.path.dirname(src), "nosku", os.path.basename(src))
+        PROJ, "build", "nosku", os.path.basename(src))
     if dst == src:
         print("✗ 输出不能覆盖输入：%s" % src, file=sys.stderr)
         return 2
@@ -172,7 +191,7 @@ def main(argv=None):
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     tmp = dst + ".part"
     try:
-        changed = repack(src, tmp, plat)
+        names_n = repack(src, tmp, plat, keep_sku=args.keep_sku)
     except (PackError, zipfile.BadZipFile) as exc:
         if os.path.exists(tmp):
             os.remove(tmp)
@@ -180,9 +199,10 @@ def main(argv=None):
         return 1
 
     os.replace(tmp, dst)
-    print("✓ %d 个条目改名，产物：%s" % (changed, dst))
-    print("  装机：bash scripts/install.sh --appid %s --no-build"
-          % os.path.basename(dst).split(".")[0])
+    print("✓ %d 个平台条目改动，产物：%s" % (names_n, dst))
+    # 装机必须给显式路径：`devctl install --appid X` 只在 build/ 平铺找最新包，
+    # 会装回带 sku 的原包 —— 用它验「无 sku 能否加载」等于验了旧包
+    print("  装机：bash scripts/install.sh %s --no-build" % dst)
     return 0
 
 

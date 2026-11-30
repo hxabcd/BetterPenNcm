@@ -27,30 +27,36 @@ X5 是 `libs/arm-coco/`、X3S 是 `libs/arm64-cherry3566/`）。装机时 PMS �
 
 ## 带 sku 与无 sku 两种目录形态
 
-官方规则（工作区 `docs/posc-docs/jsapi/arch.md:28-30`）是「先找带 sku 的 `libs/<arch>-<sku>/`，
-没有才退 `libs/<arch>/`」。sku 由平台编 `libfalcon` 时的 `-DJQUICK_TARGET_SKU=` 决定，所以它
-**不是架构属性**：同是 armhf，X5 的固件里有 `coco`，S7 / a6pro / a7pro 的就没有任何 sku 字面量
-（S7 自己也不加载本扩展，见下）。
+平台按 `libs/<arch>-<sku>/` 找本机那一层，`<sku>` 在编译平台侧组件时用
+`-DJQUICK_TARGET_SKU=` 指定（工作区 `docs/posc-docs/jsapi/arch.md:20-30`，同处还写着
+「该细分目录不存在才用 `libs/<arch>/`」）。所以 sku **不是架构属性**：同是 armhf，
+X5 的 `libfalcon` 里有 `coco` 字面量，S7 / a6pro / a7pro 的同一个函数里没有任何 sku
+与 `-` 分隔符（S7 自己也不加载本扩展，见下）。
 
-我们的产物固定落 `libs/<arch>-<sku>/`，因为那是唯一在真机上验过的形态。`libs/<arch>/` 这条
-回退路径**在本仓库尚未真机验证过**，它的用途只有一个：新机型第一次进场、还没读到 sku 时，
-先发一个无 sku 包把「产物层不对」和「命名层不对」分开（能加载 = 架构对、只是名字不对）。
+我们的产物固定落 `libs/<arch>-<sku>/`，因为那是唯一在真机上验过的形态。`libs/<arch>/`
+这条回退路径**在本仓库尚未真机验证过**，它的用途只有一个：新机型第一次进场、还没读到
+sku 时，先发一个无 sku 包把「产物层不对」和「命名层不对」分开（能加载 = 架构对、只是
+名字不对）。
 
 产出试探包不需要改源码或重编，直接重打包现成 `.amr`：
 
 ```bash
-bash scripts/build_probe.sh                                  # 探针 appid，不碰正式数据
-python scripts/nosku_probe.py build/<探针appid>.<ver>.amr     # → build/nosku/<同名文件>
-bash scripts/install.sh --appid <探针appid> --no-build
+bash scripts/build_probe.sh                                     # 探针 appid，不碰正式数据
+python scripts/nosku_probe.py build/<探针appid>.<ver>.amr        # → build/nosku/<同名文件>
+bash scripts/install.sh build/nosku/<探针appid>.<ver>.amr --no-build
 ```
 
-脚本只改 `libs/` 目录名与 `manifest.json` 的 `cert` 键，`.so` 与字节码逐字节不动。
+装机必须给**显式路径**：`devctl install --appid <id>` 只在 `build/` 平铺找最新的包，
+会装回带 sku 的原包。脚本只改 `libs/` 目录名与 `manifest.json` 的 `cert` 键，`.so`
+与字节码逐字节不动。
 
 未验证项（换机型时按这两条收尾，别凭静态代码下结论）：
 
 - `libs/<arch>/` 形态能否被加载：装完看 `src/pages/probe/capability.js` 的 `[cap] bridge=`，
   再用 `find <pkg>/<slot> -name '*.so'` 确认 `libs/` 实际长相
-- 带 sku 与无 sku 目录**同时存在**时装机选谁（决定它能不能当「通用包 + 机型特化包」的机制）
+- 带 sku 与无 sku 目录**同时存在**时装机选谁（决定它能不能当「通用包 + 机型特化包」的机制）：
+  用 `python scripts/nosku_probe.py <包> --keep-sku` 产并存包，同样看 `[cap] bridge=` 与
+  `find <pkg>/<slot>/libs` 里留下的是哪一份
 
 ## 源码组织
 

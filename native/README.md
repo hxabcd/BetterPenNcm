@@ -27,8 +27,8 @@ X5 是 `libs/arm-coco/`、X3S 是 `libs/arm64-cherry3566/`）。装机时 PMS �
 
 ## 带 sku 与无 sku 两种目录形态
 
-平台按 `libs/<arch>-<sku>/` 找本机那一层，`<sku>` 在编译平台侧组件时用
-`-DJQUICK_TARGET_SKU=` 指定（工作区 `docs/posc-docs/jsapi/arch.md:20-30`，同处还写着
+平台按 `libs/<arch>-<sku>/` 找本机那一层，`<sku>` 是编 miniapp 时的
+`-DJQUICK_TARGET_SKU=`（工作区 `docs/posc-docs/jsapi/arch.md:20-30`，同处还写着
 「该细分目录不存在才用 `libs/<arch>/`」）。所以 sku **不是架构属性**：同是 armhf，
 X5 的 `libfalcon` 里有 `coco` 字面量，S7 / a6pro / a7pro 的同一个函数里没有任何 sku
 与 `-` 分隔符（S7 自己也不加载本扩展，见下）。
@@ -43,20 +43,24 @@ sku 时，先发一个无 sku 包把「产物层不对」和「命名层不对�
 ```bash
 bash scripts/build_probe.sh                                     # 探针 appid，不碰正式数据
 python scripts/nosku_probe.py build/<探针appid>.<ver>.amr        # → build/nosku/<同名文件>
-bash scripts/install.sh build/nosku/<探针appid>.<ver>.amr --no-build
+bash scripts/install.sh "build/nosku/<探针appid>.<ver>.amr" --no-build
 ```
 
-装机必须给**显式路径**：`devctl install --appid <id>` 只在 `build/` 平铺找最新的包，
-会装回带 sku 的原包。脚本只改 `libs/` 目录名与 `manifest.json` 的 `cert` 键，`.so`
-与字节码逐字节不动。
+装机那行**必须给显式路径并保留引号**：`devctl install --appid <id>` 只在 `build/`
+平铺找最新的包，会装回带 sku 的原包；Windows 路径不加引号会被 bash 吞掉反斜杠，
+同样退化成按 appid 找包。脚本只改 `libs/` 目录名与 `manifest.json` 的 `cert` 键，
+`.so` 与字节码逐字节不动。
 
 未验证项（换机型时按这两条收尾，别凭静态代码下结论）：
 
 - `libs/<arch>/` 形态能否被加载：装完看 `src/pages/probe/capability.js` 的 `[cap] bridge=`，
   再用 `find <pkg>/<slot> -name '*.so'` 确认 `libs/` 实际长相
 - 带 sku 与无 sku 目录**同时存在**时装机选谁（决定它能不能当「通用包 + 机型特化包」的机制）：
-  用 `python scripts/nosku_probe.py <包> --keep-sku` 产并存包，同样看 `[cap] bridge=` 与
-  `find <pkg>/<slot>/libs` 里留下的是哪一份
+  用 `python scripts/nosku_probe.py <包> --keep-sku` 产 `build/nosku/both/<包名>`，
+  同样看 `[cap] bridge=` 与 `find <pkg>/<slot>/libs` 里留下的是哪一份
+
+两类产物都在 `build/nosku/` 的子目录里，不在 `build/` 平铺层，所以 `devctl install --appid`
+不会误选它们。
 
 ## 源码组织
 

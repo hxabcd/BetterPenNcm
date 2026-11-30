@@ -114,6 +114,7 @@ async function runScenario(name, httpBody, bpnnetBody, expect) {
     const line = await caps.capsLine()
     console.log('    ' + line)
     truthy('一行结论里有 http=' + expect.http, line.indexOf('http=' + expect.http) >= 0)
+    truthy('一行结论里没有换行（换行会把日志折成多行）', line.indexOf('\n') < 0 && line.indexOf('\r') < 0)
     truthy('一行结论以 narrow=0|1 收尾', / narrow=[01]$/.test(line))
     if (expect.bpnnet) {
       // 只有真读到身份串才算数：via 里是函数源码/空串都必须判失败

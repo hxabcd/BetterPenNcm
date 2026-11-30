@@ -204,10 +204,10 @@ export default {
       // 数据源二选一：有网 = 纯云端（不闪本地视图）；
       // 离线（系统 API global.isOnline()，见 net/status.js）= 直接本地索引，不发请求。
       // localOnly（从本地下载-专辑进入）= 在线也强制本地视图，只显示已下载曲目。
-      // ⚠ 缺 http 通道的机器也会被判成「离线」，所以这条短路里也要把能力缺口带上
-      const noHttp = await httpMissing()
       if (this.localOnly || (await isOffline())) {
-        await this.loadLocal(noHttp)
+        // 缺 http 通道的机器也会被判成「离线」，这条短路里也要把能力缺口带上。
+        // 只在短路里问 —— 联网路径上多一次 await 会让首个请求排在启动时的能力探测后面
+        await this.loadLocal(await httpMissing())
         return
       }
       try {

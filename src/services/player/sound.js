@@ -1,6 +1,7 @@
 
 
-// 音频播放封装 —— 全工程唯一直接使用原生 soundPlayer 模块的地方。
+// 音频播放封装 —— 播放路径上唯一直接使用原生 soundPlayer 模块的地方
+//（探针页另有一处直连，只为 FLAC 可播性探针，见 pages/probe/probe.vue 的 testFlac）。
 // 平台事实（探针两轮实测）：
 //   裸模块名可用：await import('soundPlayer') → new SoundPlayer()
 //   sp.playFile(fileName, positionMs, rate, interruptPowerOff, reportPosition) -> 任务 uuid

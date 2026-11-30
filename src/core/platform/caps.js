@@ -22,7 +22,8 @@ const ORDER = ['http', 'fs', 'exec', 'sqlite', 'curl', 'ca', 'viewport', 'bpnnet
 let pending = null
 
 function mk(state, via, why) {
-  return { state: state, via: via || '', why: why || '' }
+  // 原因串会拼进一行 `[caps]`：换行会把那行折开（本次要修的正是「读不出一行结论」）
+  return { state: state, via: via || '', why: String(why || '').replace(/\s+/g, ' ') }
 }
 
 // 每项独立兜底：一条挂掉不该把整行结论带走 —— bring-up 时最有用的信息恰恰是「哪条挂了」

@@ -332,15 +332,15 @@ export default {
             return [
               stop,
               railBtn("mmore", ICON.more, this.panel === "mmore"),
-              railBtn("dl", this.fgIcon("download"), false, "", this.isArmed("dl")),
-              railBtn("del", this.fgIcon("trash"), false, "", this.isArmed("del")),
+              railBtn("dl", ICON.download, false, "", this.isArmed("dl")),
+              railBtn("del", ICON.trash, false, "", this.isArmed("del")),
             ];
           }
           return [
             stop,
             railBtn("next", ICON.listplus),
             railBtn("topl", ICON.plplus),
-            railBtn("dl", this.fgIcon("download"), false, "", this.isArmed("dl")),
+            railBtn("dl", ICON.download, false, "", this.isArmed("dl")),
           ];
         }
         const out = [railBack()];
@@ -352,7 +352,7 @@ export default {
         if (this.readonlyPlaylist) {
           out.push(railBtn("more", ICON.more, this.panel === "more"));
           out.push(railBtn("playall", ICON.play, this.loadingAll));
-          out.push(railBtn("sub", ICON.star, this.subscribed));
+          out.push(railBtn("sub", this.subscribed ? ICON.starred : ICON.star));
           return out;
         }
         out.push(railBtn("playall", ICON.play, this.loadingAll)); 

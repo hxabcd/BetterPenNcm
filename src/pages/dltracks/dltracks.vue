@@ -180,7 +180,7 @@ export default {
       if (this.multi) {
         const out = [railBack(ICON.stop), railBtn('next', ICON.listplus)]
         out.push(this.kind === 'orphan' ? railBtn('keep', ICON.star) : railBtn('topl', ICON.plplus))
-        out.push(railBtn('del', this.fgIcon('trash'), false, '', this.isArmed('del')))
+        out.push(railBtn('del', ICON.trash, false, '', this.isArmed('del')))
         return out
       }
       return [

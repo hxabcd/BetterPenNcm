@@ -24,8 +24,9 @@
 
 主题色图标：
   平台不能给 <image> 染色，所以**跟着主题色变**的那几个图标（见 ACCENT_ICONS：
-  首页三张文字卡的裸图标 + 播放页收藏态红心）要**每个预设色各出一份** PNG，
+  首页四张卡的裸图标 + 本地下载总览三张卡）要**每个预设色各出一份** PNG，
   文件名 icon-<key>-<accentKey>.png，运行时由 assets/icons.js 的 aIcon(key, accentKey) 取。
+  已收藏红心（liked）与星标（starred）是**固定色语义图标**，不在此列，见 COLORS。
   色表 ACCENTS 必须与 src/ui/theme.js 的 ACCENTS 逐项对齐（key + c）；加/减主题色要**两处同时改**。
 
 用法：

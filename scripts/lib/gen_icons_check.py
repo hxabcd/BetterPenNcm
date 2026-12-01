@@ -43,11 +43,12 @@ def check(out_px):
             else:
                 print('  ✓ %-22s bbox=%-16s 覆盖率 %4.1f%%' % (fname, boxes[stem], cover * 100))
 
-    # like / liked 外沿必须对齐（收藏键是原地切换，跳大小非常显眼）—— 拿默认（红）那份比
-    if 'icon-like' in boxes and 'icon-liked-red' in boxes:
-        diff = max(abs(p - q) for p, q in zip(boxes['icon-like'], boxes['icon-liked-red']))
-        print('  %s like/liked 外沿最大差 %dpx' % ('✓' if diff <= 1 else '✗', diff))
-        ok = ok and diff <= 1
+    # 双态图标的两个版本外沿必须对齐（原地切换，跳大小非常显眼）：收藏键 like/liked、收藏歌单 star/starred
+    for a, b in (('icon-like', 'icon-liked'), ('icon-star', 'icon-starred')):
+        if a in boxes and b in boxes:
+            diff = max(abs(p - q) for p, q in zip(boxes[a], boxes[b]))
+            print('  %s %s/%s 外沿最大差 %dpx' % ('✓' if diff <= 1 else '✗', a[5:], b[5:], diff))
+            ok = ok and diff <= 1
 
     # 同一图标的不同主题色变体只应差颜色：外沿（alpha bbox）必须逐像素一致
     for key in ACCENT_ICONS:

@@ -75,10 +75,9 @@ export default {
       this.$emit('action', it.key)
     },
     btnStyle(it) {
-      /* 危险态优先级最高（如「删除键已按下一次、正在等第二次确认」）：实心主题色比 on 的浅色描边更醒目。
-         色值走主题（设置页 → 主题色），所以是内联 style 而非 LESS token。
-         ⚠ 图标不是「纯白 PNG 就完事」：Vocaloid 七色里 6 个是亮色，白图标压上去对比度只有 ~1.5:1（看不见）——
-         本组件不管取图，是各页传 icon 时用 theme.js 的 fgIcon() 按 accent.dark 选深色版（白/深两版都生成了）。 */
+      /* 危险态优先级最高（如「删除键已按下一次、正在等第二次确认」）：实心固定红比 on 的浅色描边更醒目。
+         红走 TOK.danger，**不跟主题色**：主题色里 6 个是亮色（黄/绿/青/蓝/紫/粉），危险动作一旦跟着换色，
+         就只剩「和别的键一样的浅色描边」，读不出危险。 */
       /* 禁用态（如空列表时的「多选」键）：点击已被 tap() 拦掉，观感用「去掉按钮底色」（透明）表达 ——
          平台不能给 PNG 染色，无法直接置灰图标。 */
       if (it && it.disabled) {
@@ -91,7 +90,7 @@ export default {
       }
       if (it && it.danger) {
         return {
-          backgroundColor: this.accent.c,
+          backgroundColor: TOK.danger,
           borderWidth: '0px',
           borderStyle: 'solid',
           borderColor: 'transparent'

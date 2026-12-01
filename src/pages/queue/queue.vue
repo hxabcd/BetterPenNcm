@@ -185,10 +185,10 @@ export default {
         return [
           railBack(ICON.stop), 
           railBtn("topl", ICON.plplus),
-          railBtn("dl", this.fgIcon("download")),
+          railBtn("dl", ICON.download),
 
-          // armed → 实心主题色底：图标必须走 fgIcon（亮色预设换深色版，白图标压亮底看不见）
-          railBtn("rm", this.fgIcon("trash"), false, "", this.isArmed("rm")),
+          // armed → 实心固定红底（TOK.danger）：白图标压得住，与非危险键同一套取图
+          railBtn("rm", ICON.trash, false, "", this.isArmed("rm")),
         ];
       }
 

@@ -73,7 +73,7 @@
 // 平台只认单类名选择器 → 机型分支（X3S/X5 视口 800×254）只能靠内联 :style 覆盖 class 值
 
 import { TOK } from '../../ui/tokens.js'
-import { ICON, aIcon } from '../../assets/icons.js'
+import { ICON } from '../../assets/icons.js'
 import { accentMixin } from '../../ui/mixins/accent.js'
 import { fmtDur } from '../../core/infra/format.js'
 import { isNarrow } from '../../services/player/layout.js'
@@ -152,7 +152,9 @@ export default {
     },
 
     likeIcon() {
-      return this.likeOn ? aIcon('liked', this.accent.key) : ICON.like
+      // 已收藏是**固定红**（ICON.liked = #D93A49 实心）：收藏态不跟主题色变 —— 换到黄/绿等主题色时
+      // 红心仍是「喜欢」的唯一读法，与左栏危险键用 TOK.danger 是同一个口径
+      return this.likeOn ? ICON.liked : ICON.like
     },
 
     pct() {

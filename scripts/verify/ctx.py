@@ -36,7 +36,7 @@ CHECKS = [
                              "'chevright': '#888890'",
                              'DARK_ICONS = ', "('red', '#D93A49')", "DARK_FG = '#14151a'"]),
 
-    ('src/components/NavRail.vue', ['accentMixin', 'this.accent.c', 'TOK.btnBg', 'width: 25vh']),
+    ('src/components/NavRail.vue', ['accentMixin', 'TOK.danger', 'TOK.btnBg', 'width: 25vh']),
 
     ('src/components/SongRow.vue', ['accentMixin', 'this.accent.a12', 'this.accent.c', 'showQuality', 'TOK.markBorder']),
 
@@ -50,7 +50,7 @@ CHECKS = [
                                      'sleepTimer', 'pageFrameMixin', 'toggleSub', 'seekView',
                                      "go('songinfo'"]),
     ('src/components/player/ControlPanel.vue', ['accentMixin', '{ backgroundColor: accent.c }',
-                                                 "aIcon('liked', this.accent.key)", 'fgIcon',
+                                                 'ICON.liked', 'fgIcon',
                                                  'TOK.btnBg', 'ICON.micvocal', 'ICON.disc3']),
 
     
@@ -70,7 +70,7 @@ CHECKS = [
     # dlqueue：取消有两个入口 —— 行内按钮单击即取消（`const ok = cancelTask(id)`，不许退回两次点按），
     # 左栏「取消全部」才走两次点按确认（armed + 实心主题色键）。判据钉住服务层函数与两种接线，防止确认强度被改乱。
     ('src/pages/dlqueue/dlqueue.vue', ['accentMixin', 'this.accent.light',
-                                       'cancelTask', 'cancelDownload', 'fgIcon',
+                                       'cancelTask', 'cancelDownload', "railBtn('stopall'",
                                        'const ok = cancelTask(id)', "this.isArmed('stopall')"]),
     ('src/pages/downloads/downloads.vue', ['accentMixin', 'cico(', 'aIcon', 'dlpl', 'dlar', 'dlal']),
     ('src/pages/dltracks/dltracks.vue', ['accentMixin', 'ICON.pull', 'ICON.sync', 'lastPullText',

@@ -122,16 +122,12 @@ export default {
       return (this.tasks.active ? 1 : 0) + this.tasks.waiting.length
     },
 
-    /* 左栏「取消全部」键图标：未按下时压在深色键底（TOK.btnBg）上 → 白版；
-       按下后键底变实心主题色 → 亮色预设必须换深色版（fgIcon），否则白图标看不见。
-       行内取消按钮没有待确认态（单击即取消），固定白版 ICON.stop + 次级面底。 */
-    railIcon() {
-      return this.isArmed('stopall') ? this.fgIcon('stop') : ICON.stop
-    },
+    /* 左栏「取消全部」键：未按下是深色键底、按下是实心固定红（TOK.danger）—— 两种底都用白版图标。
+       行内取消按钮没有待确认态（单击即取消），同样是白版 ICON.stop + 次级面底。 */
     rail() {
       return [
         railBack(),
-        railBtn('stopall', this.railIcon, false, '', this.isArmed('stopall'), !this.cancelable)
+        railBtn('stopall', ICON.stop, false, '', this.isArmed('stopall'), !this.cancelable)
       ]
     }
   },

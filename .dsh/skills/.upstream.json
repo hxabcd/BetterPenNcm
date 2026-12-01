@@ -1,0 +1,21 @@
+{
+  "note": "idd 的配套 skill，从上游 repo 直接拷进来（不经 skills CLI，所以没有 skills-lock.json）。升级 = 用同样的 source + commit 重新拷一次。",
+  "source": "mattpocock/skills",
+  "sourceUrl": "https://github.com/mattpocock/skills.git",
+  "commit": "bbadaa631c37af594e5a05c9cefacd9956136b18",
+  "commitDate": "2026-11-27T17:07:41Z",
+  "installedAt": "2026-11-29",
+  "skills": {
+    "code-review": "skills/engineering/code-review",
+    "diagnosing-bugs": "skills/engineering/diagnosing-bugs",
+    "domain-modeling": "skills/engineering/domain-modeling",
+    "pr": "skills/engineering/pr",
+    "research": "skills/engineering/research",
+    "retro": "skills/engineering/retro",
+    "writing-for-agents": "skills/productivity/writing-for-agents"
+  },
+  "deliberatelyAbsent": {
+    "grilling": "已在 ~/.agents/skills/grilling（用户级，同一个上游 commit），没有再拷一份",
+    "triage / to-tickets / to-spec / implement / implement-spec / wayfinder / tdd": "idd 明确不装：它们各自带完整编排，会和 idd 抢同一个位置"
+  }
+}

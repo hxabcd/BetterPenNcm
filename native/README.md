@@ -25,6 +25,43 @@ X5 是 `libs/arm-coco/`、X3S 是 `libs/arm64-cherry3566/`）。装机时 PMS �
 改名成 `libs/`、删掉其它平台目录，并给 `.so` 补数字后缀 + 跑 `patchelf`。名字写错不会报错，
 只会静默不加载 —— 现象是 `import('bpnnet')` 去 `framework/js_modules/` 找同名 JS 模块并失败。
 
+## 带 sku 与无 sku 两种目录形态
+
+平台按 `libs/<arch>-<sku>/` 找本机那一层，`<sku>` 是编 miniapp 时的
+`-DJQUICK_TARGET_SKU=`（工作区 `docs/posc-docs/jsapi/arch.md:20-30`，同处还写着
+「该细分目录不存在才用 `libs/<arch>/`」）。所以 sku **不是架构属性**：同是 armhf，
+X5 的 `libfalcon` 里有 `coco` 字面量，S7 / a6pro / a7pro 的同一个函数里没有任何 sku
+与 `-` 分隔符（S7 自己也不加载本扩展，见下）。
+
+我们的产物固定落 `libs/<arch>-<sku>/`，因为那是唯一在真机上验过的形态。`libs/<arch>/`
+这条回退路径**在本仓库尚未真机验证过**，它的用途只有一个：新机型第一次进场、还没读到
+sku 时，先发一个无 sku 包把「产物层不对」和「命名层不对」分开（能加载 = 架构对、只是
+名字不对）。
+
+产出试探包不需要改源码或重编，直接重打包现成 `.amr`：
+
+```bash
+bash scripts/build_probe.sh                                     # 探针 appid，不碰正式数据
+python scripts/nosku_probe.py build/<探针appid>.<ver>.amr        # → build/nosku/<同名文件>
+bash scripts/install.sh "build/nosku/<探针appid>.<ver>.amr" --no-build
+```
+
+装机那行**必须给显式路径并保留引号**：`devctl install --appid <id>` 只在 `build/`
+平铺找最新的包，会装回带 sku 的原包；Windows 路径不加引号会被 bash 吞掉反斜杠，
+同样退化成按 appid 找包。脚本只改 `libs/` 目录名与 `manifest.json` 的 `cert` 键，
+`.so` 与字节码逐字节不动。
+
+未验证项（换机型时按这两条收尾，别凭静态代码下结论）：
+
+- `libs/<arch>/` 形态能否被加载：装完看 `src/pages/probe/capability.js` 的 `[cap] bridge=`，
+  再用 `find <pkg>/<slot> -name '*.so'` 确认 `libs/` 实际长相
+- 带 sku 与无 sku 目录**同时存在**时装机选谁（决定它能不能当「通用包 + 机型特化包」的机制）：
+  用 `python scripts/nosku_probe.py <包> --keep-sku` 产 `build/nosku/both/<包名>`，
+  同样看 `[cap] bridge=` 与 `find <pkg>/<slot>/libs` 里留下的是哪一份
+
+两类产物都在 `build/nosku/` 下（并存包在 `both/` 子目录），不在 `build/` 平铺层，
+所以 `devctl install --appid` 不会误选它们。
+
 ## 源码组织
 
 `native/csrc/` 按能力分文件，每个单元 < 20KB；`bpnnet.c` 只留导出入口与模块注册：

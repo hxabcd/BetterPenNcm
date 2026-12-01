@@ -20,7 +20,8 @@ MAGICK = os.environ.get('MAGICK', 'magick')
 # 图标表：key → (lucide 名, 样式, 保持描边的开放路径)
 #   stroke     = 描边（原样）
 #   fill       = 闭合形状填充，开放路径保持描边（播放控制类）
-#   fill-align = 闭合形状填充但**保留描边** → 外沿与描边版逐像素一致（like/liked 原地切换不跳大小；
+#   fill-align = 闭合形状填充但**保留描边** → 外沿与描边版逐像素一致（like/liked、star/starred
+#                都是原地切换，跳大小非常显眼；
 #                实测 240px 下 224x194 == 224x194，纯填充版则会小一圈）
 ICONS = [
     ('arrowleft','arrow-left',         'stroke',     ()),   
@@ -85,7 +86,8 @@ ICONS = [
     ('settings', 'settings',           'stroke',     ()),
     ('shuffle',  'shuffle',            'stroke',     ()),   
     ('sort',     'arrow-up-down',      'stroke',     ()),
-    ('star',     'star',               'stroke',     ()),   
+    ('star',     'star',               'stroke',     ()),
+    ('starred',  'star',               'fill-align', ()),   
     ('stop',     'x',                  'stroke',     ()),   
     ('sync',     'refresh-cw',         'stroke',     ()),   
     ('tasks',    'clipboard-list',     'stroke',     ()),   
@@ -120,7 +122,10 @@ COLORS = {
     'thumbsup': '#b9b9c0',   
 }
 
-ACCENT_ICONS = ('liked', 'pl', 'dl', 'hist', 'rec', 'dlpl', 'dlar', 'dlal')
+# 已收藏红心：**固定语义色**，不跟主题色变（与 ACCENTS 的 red 同值，两处必须一致）
+COLORS['liked'] = '#D93A49'
+
+ACCENT_ICONS = ('pl', 'dl', 'hist', 'rec', 'dlpl', 'dlar', 'dlal')
 
 ACCENTS = (
     ('red', '#D93A49'),      
@@ -136,7 +141,9 @@ ACCENTS = (
 # 这套预设里有 6 个是亮色（黄/绿/青/蓝/紫/粉），白图标压上去对比度只有 ~1.5:1，
 # 而平台不能染色 → 只能同一形状再来一份深色的；运行时由 assets/icons.js 的 fgIcon(key, accent)
 # 按 accent.dark 挑（theme.js 的 pickOn 判定）。
-DARK_ICONS = ('check', 'download', 'play', 'pause', 'stop', 'trash')
+# 只有**主题色实心面**上的图标在此列：首页/播放页主控键、勾选圈与「播完整首」复选框。
+# 左栏不在此列 —— 它的危险态是固定红 TOK.danger、其余态是深色键底，白图标两种都对（见 NavRail）。
+DARK_ICONS = ('check', 'play', 'pause')
 
 # 深色前景（与 src/ui/theme.js 的 FG_DARK 保持一致）
 DARK_FG = '#14151a'

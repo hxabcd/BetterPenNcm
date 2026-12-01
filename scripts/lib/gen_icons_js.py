@@ -71,8 +71,8 @@ def emit_js():
     L.append(' * 为什么：Vocaloid 七色里 6 个是亮色（黄/绿/青/蓝/紫/粉），白图标压上去对比度只有 ~1.5:1')
     L.append(' * （几乎看不见），而平台不能给 <image> 染色 —— 只能同一形状再来一份深色的。')
     L.append(' * 用途：play/pause 主控键底（.idx-play / .ply-btnmain）；check 多选勾选圈')
-    L.append(' * （SongRow / queue）；download / trash 左栏 danger 键 armed；')
-    L.append(' * stop 下载队列的「取消全部」与行内「取消」按钮 armed。')
+    L.append(' * （SongRow / queue）与定时面板的「播完整首」复选框。左栏不在其中：')
+    L.append(' * 它的危险态是固定红 TOK.danger、其余态是深色键底，两种都该用白版。')
     L.append(' */')
     L.append('export const FG_ICON = {')
     dkeys = [k for k in DARK_ICONS if k in keyset]

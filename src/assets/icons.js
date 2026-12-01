@@ -63,7 +63,6 @@ import dlplBlue from './icon-dlpl-blue.png?base64'
 import dlplPurple from './icon-dlpl-purple.png?base64'
 import dlplPink from './icon-dlpl-pink.png?base64'
 import download from './icon-download.png?base64'
-import downloadDark from './icon-download-dark.png?base64'
 import edit from './icon-edit.png?base64'
 import fail from './icon-fail.png?base64'
 import follow from './icon-follow.png?base64'
@@ -79,13 +78,7 @@ import histPurple from './icon-hist-purple.png?base64'
 import histPink from './icon-hist-pink.png?base64'
 import info from './icon-info.png?base64'
 import like from './icon-like.png?base64'
-import liked from './icon-liked-red.png?base64'
-import likedYellow from './icon-liked-yellow.png?base64'
-import likedGreen from './icon-liked-green.png?base64'
-import likedTeal from './icon-liked-teal.png?base64'
-import likedBlue from './icon-liked-blue.png?base64'
-import likedPurple from './icon-liked-purple.png?base64'
-import likedPink from './icon-liked-pink.png?base64'
+import liked from './icon-liked.png?base64'
 import listplus from './icon-listplus.png?base64'
 import loop from './icon-loop.png?base64'
 import loop1 from './icon-loop1.png?base64'
@@ -130,8 +123,8 @@ import settings from './icon-settings.png?base64'
 import shuffle from './icon-shuffle.png?base64'
 import sort from './icon-sort.png?base64'
 import star from './icon-star.png?base64'
+import starred from './icon-starred.png?base64'
 import stop from './icon-stop.png?base64'
-import stopDark from './icon-stop-dark.png?base64'
 import sync from './icon-sync.png?base64'
 import tasks from './icon-tasks.png?base64'
 import thumbsup from './icon-thumbsup.png?base64'
@@ -139,7 +132,6 @@ import timer from './icon-timer.png?base64'
 import tocclose from './icon-tocclose.png?base64'
 import tocopen from './icon-tocopen.png?base64'
 import trash from './icon-trash.png?base64'
-import trashDark from './icon-trash-dark.png?base64'
 import user from './icon-user.png?base64'
 
 /**
@@ -149,7 +141,6 @@ import user from './icon-user.png?base64'
  * 换色即重渲染。生成顺序 = 脚本 ACCENT_ICONS 的顺序。
  */
 export const ACCENT_ICON = {
-  liked: { red: liked, yellow: likedYellow, green: likedGreen, teal: likedTeal, blue: likedBlue, purple: likedPurple, pink: likedPink },
   pl: { red: pl, yellow: plYellow, green: plGreen, teal: plTeal, blue: plBlue, purple: plPurple, pink: plPink },
   dl: { red: dl, yellow: dlYellow, green: dlGreen, teal: dlTeal, blue: dlBlue, purple: dlPurple, pink: dlPink },
   hist: { red: hist, yellow: histYellow, green: histGreen, teal: histTeal, blue: histBlue, purple: histPurple, pink: histPink },
@@ -218,6 +209,7 @@ export const ICON = {
   shuffle: shuffle,
   sort: sort,
   star: star,
+  starred: starred,
   stop: stop,
   sync: sync,
   tasks: tasks,
@@ -247,16 +239,13 @@ export default ICON
  * 为什么：Vocaloid 七色里 6 个是亮色（黄/绿/青/蓝/紫/粉），白图标压上去对比度只有 ~1.5:1
  * （几乎看不见），而平台不能给 <image> 染色 —— 只能同一形状再来一份深色的。
  * 用途：play/pause 主控键底（.idx-play / .ply-btnmain）；check 多选勾选圈
- * （SongRow / queue）；download / trash 左栏 danger 键 armed；
- * stop 下载队列的「取消全部」与行内「取消」按钮 armed。
+ * （SongRow / queue）与定时面板的「播完整首」复选框。左栏不在其中：
+ * 它的危险态是固定红 TOK.danger、其余态是深色键底，两种都该用白版。
  */
 export const FG_ICON = {
   check: checkDark,
-  download: downloadDark,
   play: playDark,
-  pause: pauseDark,
-  stop: stopDark,
-  trash: trashDark
+  pause: pauseDark
 }
 
 /**

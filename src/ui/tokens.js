@@ -18,6 +18,8 @@ export const TOK = {
   ok: '#7bd88f', 
   warn: '#ffd166', 
   dangerSoft: '#ff9a9a', 
+  // 危险操作「点两次确认」的实心底：固定红，不跟主题色（换到黄/青等亮色时红键仍是危险的唯一表达）
+  danger: '#D93A49', 
   surface3: '#2e3138', 
   surface4: '#1c1e23', 
 
@@ -52,6 +54,7 @@ export const DESC = {
   ok: '成功态',
   warn: '警示',
   dangerSoft: '浅红（远端移除/遗留提示）',
+  danger: '危险操作底（固定红）',
   surface3: '面-3（浮窗内层/输入底）',
   surface4: '面-4（浮窗更深层）',
   btnBg: '播放页键底',
@@ -82,6 +85,7 @@ export const LESS_NAME = {
   ok: 'ok',
   warn: 'warn',
   dangerSoft: 'danger-soft',
+  danger: null, 
   surface3: 'surface-3',
   surface4: 'surface-4',
   btnBg: 'btn-bg',

@@ -145,7 +145,7 @@ export default {
         out.push({
           key: 'sub',
           label: this.subscribed ? '取消收藏' : '收藏',
-          icon: ICON.star
+          icon: this.subscribed ? ICON.starred : ICON.star
         })
       }
       if (this.indexed) {
@@ -180,9 +180,11 @@ export default {
       out.push(railBtn('more', ICON.more, this.panel === 'more'))
       out.push(railBtn('playall', ICON.play, this.busy === 'playall'))
       if (this.role === 'created') {
-        out.push(railBtn('del', this.fgIcon('trash'), false, '', this.isArmed('del')))
+        out.push(railBtn('del', ICON.trash, false, '', this.isArmed('del')))
       } else if (this.role === 'subscribed') {
-        out.push(railBtn('sub', ICON.star, this.subscribed))
+
+        // 收藏态靠**字形**表达（空心 → 实心），不靠键底高亮：高亮只说明「面板开着」这类一次性状态
+        out.push(railBtn('sub', this.subscribed ? ICON.starred : ICON.star))
       }
       return out
     }

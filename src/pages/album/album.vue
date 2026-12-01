@@ -155,7 +155,7 @@ export default {
           railBack(ICON.stop),
           railBtn('next', ICON.listplus),
           railBtn('topl', ICON.plplus),
-          railBtn('dl', this.fgIcon('download'), false, '', this.isArmed('dl')),
+          railBtn('dl', ICON.download, false, '', this.isArmed('dl')),
         ]
       }
       if (this.offline) return [railBack()]
@@ -163,7 +163,7 @@ export default {
         railBack(),
         railBtn('playall', ICON.play, false, '', false, !this.songs.length),
         railBtn('multi', ICON.multi, false, '', false, !this.songs.length),
-        railBtn('sub', ICON.star, this.subscribed === true, '', false, this.subBusy || !this.id),
+        railBtn('sub', this.subscribed === true ? ICON.starred : ICON.star, false, '', false, this.subBusy || !this.id),
       ]
     }
   },

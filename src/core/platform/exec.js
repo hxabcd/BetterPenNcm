@@ -29,6 +29,8 @@ const PROBE_TIMEOUT = 8000
 
 // process 模块（懒加载；平台可能包一层 default）
 let procReady = null 
+// 通道来源：'bare' / 'bridge' / null（只给 caps.js 与探针页读）
+let procTag = null
 // 能力 key → boolean（探测过即缓存；true=可用）
 const caps = {} 
 
@@ -45,14 +47,25 @@ async function loadProc() {
   try {
     const m = await import('process')
     const mod = (m && m.default) || m
-    if (mod && typeof mod.exec === 'function') return mod
+    if (mod && typeof mod.exec === 'function') {
+      procTag = 'bare'
+      return mod
+    }
   } catch (e) {}
   try {
     const b = await import('./bridge.js')
-    return await b.bridgeProc()
+    const bp = await b.bridgeProc()
+    if (bp) procTag = 'bridge'
+    return bp
   } catch (e) {
     return null
   }
+}
+
+/** 命令通道走的是哪条（'bare' / 'bridge' / null）；会触发一次探测 */
+export async function procVia() {
+  await getProc()
+  return procTag
 }
 
 export async function execOk() {

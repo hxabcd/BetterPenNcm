@@ -83,6 +83,8 @@ import { fetchArtist, fetchArtistSongs, fetchArtistAlbums } from '../../services
 import { setArtistFollowed } from '../../services/ncm/subscribe.js'
 import { localArtistView } from '../../services/player/localmeta.js'
 import { isOffline } from '../../core/infra/net/status.js'
+import { isNoHttp, NO_HTTP_TEXT } from '../../core/infra/net/request.js'
+import { httpMissing } from '../../core/platform/caps.js'
 import { ensureCover, coverKey, BIG_COVER } from '../../services/cover/cover.js'
 import { resolveArtistPortrait, rememberArtistPortrait, portraitId } from '../../services/cover/artistavatar.js'
 import { clipText } from '../../core/infra/format.js'
@@ -213,11 +215,14 @@ export default {
       // localOnly（从本地下载-歌手进入）= 在线也强制本地视图，只显示已下载曲目。
       if (this.localOnly || (await isOffline())) {
         if (this._dead || seq !== this._loadSeq) return
-        await this.loadLocal(id, seq)
+        // 缺 http 通道的机器也会被判成「离线」，这条短路里也要把能力缺口带上
+        await this.loadLocal(id, seq, await httpMissing())
         return
       }
       // 三段各自独立，一段失败不影响其它；全挂说明断网 → 落本地索引
       let fails = 0
+      // 三段里任一段是「通道整个缺失」就记下来：落到本地视图时要说清是这个原因
+      let noHttp = false
       try {
         const a = await fetchArtist(id)
         if (self._dead || seq !== self._loadSeq) return
@@ -238,6 +243,7 @@ export default {
       } catch (e) {
         if (self._dead || seq !== self._loadSeq) return
         fails++
+        if (isNoHttp(e)) noHttp = true
         log('artist', '歌手信息失败 ' + ((e && e.message) || e))
         // 歌手信息失败但曲目/专辑成功时不会落本地视图；头像单独用本地代表专辑封面兜底
         self.applyLocalFallbackAvatar(id, seq)
@@ -251,6 +257,7 @@ export default {
       } catch (e) {
         if (self._dead || seq !== self._loadSeq) return
         fails++
+        if (isNoHttp(e)) noHttp = true
         self.hint = '曲目加载失败'
         log('artist', '曲目失败 ' + ((e && e.message) || e))
       }
@@ -263,13 +270,15 @@ export default {
       } catch (e) {
         if (self._dead || seq !== self._loadSeq) return
         fails++
+        if (isNoHttp(e)) noHttp = true
         self.albumHint = '专辑加载失败'
         log('artist', '专辑失败 ' + ((e && e.message) || e))
       }
-      if (fails === 3) await this.loadLocal(id, seq) // 三段全挂（断网）→ 本地索引兜底
+      if (fails === 3) await this.loadLocal(id, seq, noHttp) // 三段全挂（断网）→ 本地索引兜底
     },
-    /** 本地索引视图（离线）：只显示本地索引里该歌手的已下载曲目与专辑 */
-    async loadLocal(id, seq) {
+    /** 本地索引视图（离线）：只显示本地索引里该歌手的已下载曲目与专辑
+     *  noHttp = 落到这里是因为「本机型没有网络通道」，不是网络故障 */
+    async loadLocal(id, seq, noHttp) {
       const self = this
       let lv = null
       try {
@@ -298,7 +307,7 @@ export default {
         }).catch(function () {})
         log('artist', '本地索引视图 ' + lv.songs.length + ' 首 / ' + lv.albums.length + ' 张')
       } else {
-        self.hint = '无网络，且本地没有该歌手的记录'
+        self.hint = noHttp ? NO_HTTP_TEXT : '无网络，且本地没有该歌手的记录'
         self.albumHint = ''
         log('artist', '本地索引无记录 id=' + this.id)
       }

@@ -1,6 +1,7 @@
 
 
-// 音频播放封装 —— 全工程唯一直接使用原生 soundPlayer 模块的地方。
+// 音频播放封装 —— 播放路径上唯一直接使用原生 soundPlayer 模块的地方
+//（探针页另有一处直连，只为 FLAC 可播性探针，见 pages/probe/probe.vue 的 testFlac）。
 // 平台事实（探针两轮实测）：
 //   裸模块名可用：await import('soundPlayer') → new SoundPlayer()
 //   sp.playFile(fileName, positionMs, rate, interruptPowerOff, reportPosition) -> 任务 uuid
@@ -79,4 +80,35 @@ export async function stop() {
 export function bindEvents(h) {
   handlers = h || {}
   wireIfReady(inst)
+}
+
+/**
+ * 音频能力探测（探针页用，不进正式播放流程）：能否 import、能否取到实例、5 个信号对象在不在。
+ * 放在这里是因为 `soundPlayer` 裸模块在**播放路径上**只由本文件 import（探针页另有一处直连，
+ * 见 pages/probe/probe.vue 的 FLAC 探针）。走 getInst() 而不是自己 new，免得探针多造一个实例。
+ */
+export async function probeAudio() {
+  let sp = null
+  try {
+    sp = await getInst()
+  } catch (e) {
+    return { ok: false, why: '取实例失败：' + ((e && e.message) || e), signals: [], missing: EVENTS }
+  }
+  const signals = []
+  const missing = []
+  for (let i = 0; i < EVENTS.length; i++) {
+    let has = false
+    try {
+      const sig = sp[EVENTS[i]]
+      has = !!(sig && typeof sig.on === 'function')
+    } catch (e) {}
+    if (has) signals.push(EVENTS[i])
+    else missing.push(EVENTS[i])
+  }
+  return {
+    ok: !missing.length,
+    why: signals.length + '/' + EVENTS.length,
+    signals: signals,
+    missing: missing
+  }
 }

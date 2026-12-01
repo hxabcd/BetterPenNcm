@@ -15,6 +15,8 @@ import { load as loadCookies, header as cookieHeader, absorbHeaders } from './co
 import { reportNet } from './status.js'
 
 let httpReady = null
+// 通道来源：'bare'（平台 http 裸模块）/ 'bridge'（bpnnet 的 libcurl）/ null（都没有）
+let viaTag = null
 
 // http 模块句柄。X3S / X5 没有 http 裸模块 → 回退到原生桥 bridgeHttp()
 // （libcurl + 收响应头，Cookie 会话可维护）；S7 行为不变
@@ -27,14 +29,48 @@ async function loadHttp() {
   try {
     const m = await import('http')
     const mod = (m && m.default) || m
-    if (mod && typeof mod.request === 'function') return mod
+    if (mod && typeof mod.request === 'function') {
+      viaTag = 'bare'
+      return mod
+    }
   } catch (e) {}
   try {
     const b = await import('../../platform/bridge.js')
-    return await b.bridgeHttp()
+    const bh = await b.bridgeHttp()
+    if (bh) viaTag = 'bridge'
+    return bh
   } catch (e) {
     return null
   }
+}
+
+/** 网络走的是哪条通道（'bare' / 'bridge' / null）；会触发一次探测 */
+export async function httpVia() {
+  await getHttp()
+  return viaTag
+}
+
+// 「我们已知的两条网络通道都探不到」。措辞刻意不写成「本机缺少网络能力」：
+// 新机型更常见的情形是能力还在、只是调用形状不同（$falcon.jsapi.http.* 就是一例，
+// 它只回 body、不暴露响应头），那种情况该写适配器，而不是给这台机器定性。
+export const NO_HTTP_TEXT = '网络通道不可用'
+const NO_HTTP_MSG = NO_HTTP_TEXT + '：http 裸模块与 bpnnet 都探不到' +
+  '（不等于本机没有该能力，也可能是调用方式不同 —— 看 [caps] 的 jsapi 项）'
+
+function noHttp() {
+  const e = new Error(NO_HTTP_MSG)
+  e.code = 'NO_HTTP'
+  return e
+}
+
+/**
+ * 这个错误是不是「本机型没有网络通道」。**主判据是 code**；文本兜底只兜「错误被重新包过一层」
+ * 的路径（包装后的对象只剩 message，code 丢了）。
+ */
+export function isNoHttp(e) {
+  if (!e) return false
+  if (e.code === 'NO_HTTP') return true
+  return String(e.message || e).indexOf(NO_HTTP_TEXT) >= 0
 }
 
 // 合并业务 headers 与 Cookie 头（显式传了 Cookie 就不覆盖）
@@ -49,6 +85,9 @@ async function buildHeaders(extra) {
 // 通用请求；opts: {url, method, headers, data, timeout, raw}。raw=true 时额外返回原始响应对象（排查用）
 export async function request(opts) {
   const h = await getHttp()
+  // 通道全缺时先翻译：不记账（缺通道不是网络状态），也不把 null 原样交给引擎去炸
+  // （引擎原文是 cannot read request of null，看不出缺的是 http 裸模块还是 bpnnet）
+  if (!h) throw noHttp()
   const headers = await buildHeaders(opts.headers)
   let r
   try {
@@ -111,6 +150,7 @@ export async function postForm(url, payload, opts) {
 //  （记账只由 API 请求驱动，见 status.js）
 export async function download(opts) {
   const h = await getHttp()
+  if (!h) throw noHttp()
   const headers = await buildHeaders(opts.headers)
   const r = await h.download({
     url: opts.url,

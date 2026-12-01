@@ -189,8 +189,19 @@ devctl --device x3s capture /tmp/x3s.png
   （`lyricTextW`、`.tm-body` 的 12px padding + 子块 100%/flex），560 上应无右侧空白列；
   这段的观感与点击命中未在真机/模拟器上回归。
 
-### 机型适配层（未实施）
+### 机型适配层（caps 现状；transport 待做）
 
 - **差异散点**（换机型要改的地方，目前散在各文件、无模块收口）：curl 传输（`services/player/fetcher.js` + `services/ncm/wecurl.js`，约 70 处 shell 面积——有原生下载 API 的机型需整块重写）、SoundPlayer 单例 / 无 pause / 事件广播假设（`services/player/sound.js`；引擎适配器 `services/player/engine/` 已写好但未接线）、外部工具硬编码（`services/cover/color.js:213` 的 `/usr/bin/ffmpeg`、`services/player/cache.js:391` 的 `df -k /userdisk`——要探测或改路径）、触摸坐标字段形状（`core/platform/touch.js` 的字段兜底表）。视口几何已由 `core/platform/viewport.js` 收口（`screenSize` / `vhPx` / `isNarrow` / `fitColumns`），不在此列。
-- **收口思路**：各能力入口已收敛（exec / fsutil / db / net·request / player·sound / systemKeyboard / net·status / store / paths 各一处；唯一例外是 `log.js` 刻意绕开 request 层防递归；原生 `soundPlayer` 裸模块只在 `services/player/sound.js` 里 import），换机型 = 改这些入口的适配。`core/platform/caps.js` 集中声明机型能力（外部工具可用性、触摸坐标字段、可写区探测方式），启动探测一次、内存缓存，失败降级为现有行为；`fetcher` / `wecurl` 的 curl 调用面收成 `core/platform/transport.js` 端口（wholeFetch / 分片 / 进度 / cookie jar 四能力，curl 为默认适配器），有原生下载 API 的机型只加适配器、不动下载引擎（scheduler / tasks）。
-- **顺序与工作量**：caps 约半天、transport 约 1 天，两件独立；transport 放在音频引擎分层（[`音频引擎分层设计.md`](音频引擎分层设计.md) 的 CAPABILITIES 适配器）之后做，先在一个域验证适配器模式再复制。caps 的探测结果要能被探针页打印核对。
+- **能力矩阵**：`core/platform/caps.js` 把九项结论压成一行（`[caps] http=ok(bridge) fs=ok(bridge) … jsapi=ok(http:3) …`），
+  启动时由 `core/infra/boot.js` 打一次，探针页再打一次。**它只读各入口自己的通道结论** ——
+  `net/request.js` 的 `httpVia`、`fsutil.js` 的 `fsVia`、`exec.js` 的 `procVia` 与 `has('curl')`、
+  `db.js` 的 `dbReady`、`curl.js` 的 `curlTlsFlag`、`viewport.js` 的 `screenSize().src`、
+  `bridge.js` 的 `bridge()` 与 `bridgeBuild()` —— 不另建探测口径，换机型时改的仍是那些入口。
+  三档说的是「我们已知的通道」而不是「这台机器有什么」：`ok` 通道可用、`degraded` 能用但要额外条件
+  （无 CA → `-k`；`env` 读不到 → 退回 S7 基准）、`missing` 已知通道全探不到。
+  最后一项 `jsapi` 专门回答「是缺能力，还是调用方式不同」—— 它数 `$falcon.jsapi`（点号展平的 API 表）
+  里 http / fs / process / sqlite3 / storage / soundPlayer 各有多少个键；X3S/X5 的 `http.*` 就在这张表里，
+  只是不暴露响应头。音频不在 caps 里（`platform → services` 是反向依赖），
+  用 `services/player/sound.js` 的 `probeAudio()`，由探针页调。
+- **踩坑顺序（换新机型照这个走）见 [`调试与设备操作.md`](调试与设备操作.md)「新机型进场」**。
+- **transport 待做**：`fetcher` / `wecurl` 的 curl 调用面收成 `core/platform/transport.js` 端口（wholeFetch / 分片 / 进度 / cookie jar 四能力，curl 为默认适配器），有原生下载 API 的机型只加适配器、不动下载引擎（scheduler / tasks）。约 1 天，放在音频引擎分层（[`音频引擎分层设计.md`](音频引擎分层设计.md) 的 CAPABILITIES 适配器）之后做，先在一个域验证适配器模式再复制。

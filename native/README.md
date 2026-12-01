@@ -19,6 +19,7 @@ libfalcon 的 `dynamic_load_jsapi` 加载，`custom_init_jsapis()` 里注册两�
 | 脚本 | `build-aarch64.sh` | `build-armhf.sh` |
 | 桩 | `stubs-aarch64/` | `stubs-armhf/` |
 | 产物 | `libs/arm64-cherry3566/libjsapi_bpnnet.so` | `libs/arm-coco/libjsapi_bpnnet.so` |
+| 产物身份（`bpnnet.build`） | `1.0.0 aarch64/cherry3566` | `1.0.0 arm/coco` |
 
 平台目录名是**各机型固件自带的预设包**里写死的（`/etc/miniapp/resources/presetpkgs/*.amr`：
 X5 是 `libs/arm-coco/`、X3S 是 `libs/arm64-cherry3566/`）。装机时 PMS 只把匹配本机的那一层
@@ -91,3 +92,9 @@ devctl --device x3s run -- 'L=$(ls -t /userdata/applog/DictPen_*.log | head -1);
 八项能力（bridge / fs / exec / http+响应头 / sqlite / curl+`-k` / weapi / 下载引擎）的
 一次性自检在 `src/pages/probe/capability.js`，用 `bash scripts/build_probe.sh` 打独立 appid，
 跑起来看 `[cap]` 日志；换新机型时先跑这个。
+
+产物身份：两个构建脚本分别 `-DBPNNET_ARCH` / `-DBPNNET_SKU`，编进 `bpnnet.build`
+（例 `1.0.0 aarch64/cherry3566`）。JS 侧 `bridgeBuild()`（`src/core/platform/bridge.js`）读它，
+`[caps]` 一行里的 `bpnnet=ok(<version> <arch>/<sku>)` 就是这份产物 —— 缺能力时能直接看出
+「装的是哪份产物」，而不只是「import 成功与否」。进场流程见
+[`../docs/调试与设备操作.md`](../docs/调试与设备操作.md)「新机型进场」。

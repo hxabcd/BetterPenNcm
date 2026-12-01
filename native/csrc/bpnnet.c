@@ -27,11 +27,26 @@
 
 #define BPNNET_VERSION "1.0.0"
 
-/* ---------------- JS 绑定（version 无状态，随注册入口留在这里） ---------------- */
+/* 产物身份：由 native/build-*.sh 用 -D 注入，JS 侧读法见 src/core/platform/bridge.js 的 bridgeBuild() */
+#ifndef BPNNET_ARCH
+#define BPNNET_ARCH "unknown"
+#endif
+#ifndef BPNNET_SKU
+#define BPNNET_SKU "unknown"
+#endif
+#define BPNNET_BUILD BPNNET_VERSION " " BPNNET_ARCH "/" BPNNET_SKU
+
+/* ---------------- JS 绑定（version / build 无状态，随注册入口留在这里） ---------------- */
 
 static JSValue js_version(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     (void)this_val; (void)argc; (void)argv;
     return JS_NewString(ctx, BPNNET_VERSION);
+}
+
+/* "1.0.0 <arch>/<sku>"：JS 侧 bridgeBuild() 读它（src/core/platform/bridge.js） */
+static JSValue js_build(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val; (void)argc; (void)argv;
+    return JS_NewString(ctx, BPNNET_BUILD);
 }
 
 /* ---------------- 模块注册 ---------------- */
@@ -40,6 +55,7 @@ static int bpnnet_module_init(JSContext *ctx, JSModuleDef *m) {
     JSValue def = JS_NewObject(ctx);
 #define REG(name, fn, nargs) JS_SetPropertyStr(ctx, def, name, JS_NewCFunction(ctx, fn, name, nargs))
     REG("version", js_version, 0);
+    REG("build", js_build, 0);
     REG("fsExists", js_fs_exists, 1);
     REG("fsSize", js_fs_size, 1);
     REG("fsMtime", js_fs_mtime, 1);

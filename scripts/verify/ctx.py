@@ -26,8 +26,21 @@ CHECKS = [
     
     # X3S 设备自带 libsqlite3 3.21（2017）：没有 UPSERT 语法（3.24 才有）。
     # upsertSql 必须用 INSERT OR IGNORE + UPDATE 的等价写法，否则索引写入整批失败。
-    ('src/core/platform/db.js', ['INSERT OR IGNORE INTO', 'X3S 的 libsqlite3']),
-    ('src/core/infra/boot.js', ['背景色/主题色同理']),
+    ('src/core/platform/db.js', ['INSERT OR IGNORE INTO', 'X3S 的 libsqlite3', 'export function dbReady(']),
+
+    # 机型能力矩阵 + 失败翻译：换一台没见过的笔时全靠这两处给结论。
+    # caps 是唯一聚合点（各入口只报自己的通道来源，不另建探测口径）；
+    # request 必须在「通道全缺」时抛可识别的错误，而不是把引擎原文
+    # （cannot read request of null）冒到界面上。
+    ('src/core/platform/caps.js', ['export function probe(', 'export function summarize(',
+                                   'export async function capsLine(', 'export function gaps(',
+                                   'JSAPI_FAMILIES', 'jsapiTable(',
+                                   "'http', 'fs', 'exec', 'sqlite', 'curl', 'ca', 'viewport', 'jsapi', 'bpnnet'"]),
+    ('src/core/infra/net/request.js', ['export async function httpVia(', 'export function isNoHttp(',
+                                       "code = 'NO_HTTP'", '网络通道不可用']),
+    ('src/core/infra/log.js', ['announceDeadChannel', '本机型没有 http 通道']),
+
+    ('src/core/infra/boot.js', ['背景色/主题色同理', 'capsLine()', "log('caps'"]),
     ('src/assets/icons.js', ['export const ACCENT_ICON', 'export function aIcon', 'icon-pl-teal.png?base64',
                              'icon-chevright.png?base64',
 

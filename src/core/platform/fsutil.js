@@ -9,6 +9,9 @@
 // shell 重定向写文本每次都是一次 process.exec（真机 92~139ms），不要再引入。
 
 let fsReady = null
+// 通道来源：'bare'（平台 fs 裸模块）/ 'bridge'（bpnnet）/ null（都没有）。
+// 只给 caps.js 与探针页读 —— 排查「这台机器缺哪一项」时最关键的一比特
+let fsTag = null
 
 /**
  * fs 模块句柄（平台模块可能包一层 default，两种形态都兼容）。
@@ -24,14 +27,25 @@ async function loadFs() {
   try {
     const m = await import('fs')
     const mod = (m && m.default) || m
-    if (mod) return mod
+    if (mod) {
+      fsTag = 'bare'
+      return mod
+    }
   } catch (e) {}
   try {
     const b = await import('./bridge.js')
-    return await b.bridgeFs()
+    const bf = await b.bridgeFs()
+    if (bf) fsTag = 'bridge'
+    return bf
   } catch (e) {
     return null
   }
+}
+
+/** fs 走的是哪条通道（'bare' / 'bridge' / null）；会触发一次探测 */
+export async function fsVia() {
+  await getFs()
+  return fsTag
 }
 
 /** 文件字节数；不存在/出错给 0 */

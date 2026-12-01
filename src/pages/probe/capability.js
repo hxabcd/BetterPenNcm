@@ -6,6 +6,7 @@
 import { log, brief } from '../../core/infra/log.js'
 import { run } from '../../core/platform/exec.js'
 import { fileExists } from '../../core/platform/fsutil.js'
+import { capsLine } from '../../core/platform/caps.js'
 
 // 页面会挂两遍：模块级 capStarted 防重；capPending 只在自检没跑完时非空，
 // 供页面在 closeApp 之前等它（跑完必须清回 null，否则探针页永远不退出）
@@ -36,6 +37,14 @@ export function runCapability() {
 async function runChecks() {
   const t0 = Date.now()
   const out = {}
+
+  // 0. 能力矩阵一行：这是判读新机型的第一条（通道来源 / 降级 / 产物身份都在里面）。
+  //    它与下面 1~8 条的关系：一行结论 + 各自的实测，两者对不上就是探测口径不一致
+  try {
+    log('caps', await capsLine())
+  } catch (e) {
+    log('caps', 'FAIL ' + brief((e && e.message) || e, 160))
+  }
 
   // 1. 原生扩展在不在：bridge() 是 bpnnet 的懒句柄，null 表示这台机器没有扩展
   try {

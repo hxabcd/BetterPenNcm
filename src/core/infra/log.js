@@ -5,7 +5,8 @@
 // 这里直接使用内建 http 模块，不经过 core/infra/net/request.js：
 //   1) 避免与 Cookie 层互相递归（request -> cookies -> log -> request）
 //   2) 日志请求不该带业务 Cookie
-// 所有日志请求失败都静默（PC 没起 logserver 时不能影响业务）。
+// 日志请求失败一律静默（PC 没起 logserver 时不能影响业务）—— 唯一例外是「通道整个不存在」，
+// 那种机器连一句结论都发不出去，所以留一条 console.warn（见 announceDeadChannel）。
 // 日志服务器地址不写进仓库：构建时用 BPNCM_LOG_SRV=http://<PC>:8888/log 注入
 // （build.sh 写进生成物 logconfig.generated.js）；未注入时走下面的回环缺省，功能零影响
 
@@ -64,6 +65,12 @@ export function log(tag, msg) {
 async function post(line) {
   try {
     const h = await getHttp()
+    // 通道全缺的机器：POST 注定失败，但要留一句结论 —— 否则最需要诊断的机型连
+    // 「日志为什么没到 PC」都看不出来。只说一次，且只说结论（其余行仍走 console.warn）
+    if (!h) {
+      announceDeadChannel()
+      return
+    }
     // 原始 body 必须放 data 字段（设备实测，其他字段名发空体）
     await h.request({
       url: SRV,
@@ -72,6 +79,19 @@ async function post(line) {
       data: line,
       timeout: 4000
     })
+  } catch (e) {}
+}
+
+// 一次性结论：本机型没有 http 通道，日志只进 console.warn（= /data/applog/YD_PEN_APP.log）。
+// 机型摘要由 boot 打的那行 `[caps]` 提供，这里不再 import caps（caps → request → log 会成环）
+let deadChannelSaid = false
+
+function announceDeadChannel() {
+  if (deadChannelSaid) return
+  deadChannelSaid = true
+  try {
+    console.warn('[log] 本机型没有 http 通道，日志只进 console.warn(/data/applog)，' +
+      '远程 logserver 收不到（机型能力见同批 [caps] 行）')
   } catch (e) {}
 }
 

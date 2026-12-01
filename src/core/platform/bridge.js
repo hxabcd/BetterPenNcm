@@ -28,6 +28,24 @@ export function bridge() {
   return loading
 }
 
+/**
+ * 产物身份：`.so` 里编进去的 `<version> <arch>/<sku>`（native/build-*.sh 注入的
+ * BPNNET_ARCH / BPNNET_SKU）。空串 = 没加载到扩展或产物太旧没有这个导出。
+ * 排查时它回答的是「我到底是哪一份产物」，而不只是「加载成功与否」。
+ */
+export async function bridgeBuild() {
+  const b = await bridge()
+  if (!b) return ''
+  try {
+    // bpnnet 用 JS_NewCFunction 注册导出，所以 build 是**函数**而不是字符串；
+    // 两种形态都认（旧产物没有 build → ''，将来的产物若改成属性也照样读得到）
+    const v = typeof b.build === 'function' ? b.build() : b.build
+    return v ? String(v) : ''
+  } catch (e) {
+    return ''
+  }
+}
+
 // bpnnet 的异步任务：start* 返回任务 id，takeResult(id) 出 JSON 串结果
 const POLL_MS = 80
 

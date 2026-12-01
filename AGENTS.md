@@ -53,7 +53,7 @@ This file provides guidance to AI Agent when working with code in this repositor
 - **构建与装机互斥**：已有实例在跑时第二个直接报错退出、不排队；确认无人运行再加 `--force` 清锁接管
 - **更新应用直接 `install` 覆盖**：同 appid 直接装，data（登录态、设置、下载）原样保留；**`--fresh` 与 `miniapp_cli uninstall` 会清空整个 data**，只在彻底重置时用
 - **设备临时文件写 `/tmp`**（tmpfs，重启自清）；`/tmp` 放不下的大文件才落 `/userdisk`；持久文件只进 `/userdisk/path/` 等既有子目录
-- **平台能力统一入口，别再各写各的**：可写路径 → `src/core/infra/paths.js`；文本/结构化数据 → `src/core/platform/db.js`（原生 `import('sqlite3')`，索引库与状态库的分工见 [`docs/存储重构.md`](docs/存储重构.md)）；`process.exec`/`curl`/`du`/`stat` → `core/platform/exec.js`；系统 curl 的 `-k` 信任位 → `core/platform/curl.js`；`import('fs')` 与 `fileSize` → `core/platform/fsutil.js`（**没有写函数**）；超时护栏 `raceTimeout` → `core/infra/util.js`
+- **平台能力统一入口，别再各写各的**：可写路径 → `src/core/infra/paths.js`；文本/结构化数据 → `src/core/platform/db.js`（原生 `import('sqlite3')`，索引库与状态库的分工见 [`docs/存储重构.md`](docs/存储重构.md)）；`process.exec`/`curl`/`du`/`stat` → `core/platform/exec.js`；系统 curl 的 `-k` 信任位 → `core/platform/curl.js`；`import('fs')` 与 `fileSize` → `core/platform/fsutil.js`（**没有写函数**）；超时护栏 `raceTimeout` → `core/infra/util.js`；**机型能力一行结论** → `core/platform/caps.js`（只聚合上面这些入口的通道结论，不另建探测口径；换新机型的判读顺序见 [`docs/调试与设备操作.md`](docs/调试与设备操作.md)「新机型进场」）
 - **不要用 shell 重定向写文本文件、不要用 `sqlite3` CLI**：一次 exec = 一次 fork（真机 92~139ms），超 60KB 还要分片；CLI 还会把 SQL 经代码页转成 GBK、中文变乱码。134KB 快照实测 2511ms，改走 SQLite 后 10ms
 - **视觉常量只走 `src/ui/tokens.js`**（改值 → `scripts/gen_tokens.py --write`；JS 用 `TOK.xxx`、LESS 用生成段里的 `@xxx`）；颜色字面量由 `theme_verify.py` 第五道拦，分层方向（R1-R6）由第七道拦
 - **导航只 `go('<逻辑页名>', params)`、返回只 `this.$page.finish()`**：不直连 `$falcon.navTo`、不写槽位 key（`list2` 等）、不传变量页名；`theme_verify.py` 第六道硬校验

@@ -1,93 +1,131 @@
-# native/ —— X3S / X5 原生扩展（libjsapi_bpnnet.so）
+# native/ —— 原生扩展 `bridge`（三 ABI 变体）
 
-X3S（RK3566「CHERRY」，aarch64，fw 3.4.5）与 X5（CV1826，armhf，fw 3.4.6）的小程序运行时
-都没有 S7 的 `fs` / `http` / `process` 裸模块，也没有 `sqlite3`；下载引擎、本地库、Cookie
-会话、状态库都失去入口。本目录把这几块能力编成一个随 `.amr` 分发的原生扩展，运行时由
-libfalcon 的 `dynamic_load_jsapi` 加载，`custom_init_jsapis()` 里注册两个裸模块：
+小程序运行时不给应用可用的平台能力：S7 的裸模块 `fs` / `http` / `process` / `sqlite3` 形态各异
+且没有写接口，X3S（RK3566，aarch64）、X5（CV1826，armhf）索性没有它们。本目录把这些能力编成
+**一个**随包分发的原生扩展，由 libfalcon 的 `dynamic_load_jsapi` dlopen 后调用
+`custom_init_jsapis()`，经 `registerCModuleLoader` 注册唯一模块 `bridge`。
+JS 侧唯一入口是 [`../src/core/platform/bridge.js`](../src/core/platform/bridge.js)，S7 也走它。
 
-| 模块 | 内容 | JS 侧 |
+## 模块契约
+
+| 成员 | 方法 | 说明 |
 |---|---|---|
-| `bpnnet` | fs exists/stat/readdir/readText/writeText/mkdir/rm/rename、libcurl request（收响应头）/ download、fork + `/bin/sh -c` exec | `src/core/platform/bridge.js`（request/log/fsutil/exec 的 import 失败回退） |
-| `sqlite3` | `Database`（open/exec/prepare/close）、`Statement`（bind/run/all/columnNameList/finalize），与 S7 原生模块同形状 | `src/core/platform/db.js` 零改动 |
+| `Shell` | `exec(cmd, timeoutMs, maxBuffer)` / `cancelAll()` | fork + `/bin/sh -c`，超时强杀；返回 job id，起不来给 0 |
+| `Fetch` | `request(url, method, headersText, body, timeoutMs)` / `download(url, outPath, headersText, timeoutMs)` | libcurl；返回 job id，curl 不在时给 0 |
+| `Datas` | `exists` / `stat` / `readdir` / `readText` / `writeText` / `mkdir` / `rm` / `rename` | 全部同步，失败给安全默认（`false` / `null` / `"[]"`）；JS 门面只透出 fsutil 用到的几个（**没有写函数**，见 `AGENTS.md`） |
+| `Dbase` | `Database` / `Statement` | 与宿主旧 `sqlite3` 模块同形状；sqlite 加载失败时 `Dbase` 是 `null` |
+| 模块根 | `takeResult(id)` / `cancelAll()` / `version()` | 结果 JSON 取一次即消费；`version()` 给 `curl=<路径> sqlite=<路径>`（没加载上的是 `none`） |
 
-设备自带 `libcurl.so.4` 与 `libsqlite3.so.0`，扩展通过 DT_NEEDED 使用它们；
-`libquickjs.so` 由宿主进程已加载。两个机型用的是同一份源码，只是交叉编译目标与平台目录不同：
+- 异步模型：网络与命令在后台线程跑，JS 轮询 `takeResult`（QuickJS 上下文非线程安全，不能从
+  后台线程 resolve Promise）。`Datas` 全同步。
+- 结果 JSON：exec `{code,stdout,stderr,…}`；request `{status,headers,body,…}` 或 `{error}`；
+  download `{ok,status,error,…}`。`headers` / `body` 是原始文本，JS 侧自己解析。
+- `readdir` 返回 JSON 数组文本，`stat` 返回 `{"size":<int>,"mtimeMs":<int>,"isDir":<bool>}`。
 
-| | X3S | X5 |
-|---|---|---|
-| 目标 | `aarch64-linux-gnu.2.29` | `arm-linux-gnueabihf.2.23` |
-| 脚本 | `build-aarch64.sh` | `build-armhf.sh` |
-| 桩 | `stubs-aarch64/` | `stubs-armhf/` |
-| 产物 | `libs/arm64-cherry3566/libjsapi_bpnnet.so` | `libs/arm-coco/libjsapi_bpnnet.so` |
+## 链接形态（改之前先读）
 
-平台目录名是**各机型固件自带的预设包**里写死的（`/etc/miniapp/resources/presetpkgs/*.amr`：
-X5 是 `libs/arm-coco/`、X3S 是 `libs/arm64-cherry3566/`）。装机时 PMS 只把匹配本机的那一层
-改名成 `libs/`、删掉其它平台目录，并给 `.so` 补数字后缀 + 跑 `patchelf`。名字写错不会报错，
-只会静默不加载 —— 现象是 `import('bpnnet')` 去 `framework/js_modules/` 找同名 JS 模块并失败。
+`DT_NEEDED` 只允许 `libc` / `libpthread` / `libdl`：
+
+- **libcurl / libsqlite3 不进 NEEDED**，由 `bridge_loader.c` 启动时 `dlopen` 包内原件；
+- **libquickjs 的 `JS_*` 符号保持未定义**，由宿主进程的全局符号域（libfalcon）解析。
+  PStore 的 `libjsapi_bridge.so` 的 NEEDED 里同样没有 libquickjs，在同族 falcon 运行时上工作；
+- 因此链接时**不传** `-lcurl` / `-lsqlite3`、也不传任何桩 .so。`native/tools/inspect_elf.py`
+  把这条钉死（命中 `libcurl*` / `libsqlite3*` / `libquickjs*` 即失败）。
+
+运行期定位（`bridge_loader.c`，PStore 候选列表的超集）：
+
+1. `dladdr(&custom_init_jsapis)` 取自身路径 → 所在目录（装机后即 `<pkg>/<appid>/<slot>/libs/`）；
+2. 从自身文件名取 PMS 后缀：`libjsapi_bridge_883858045.so` → `_883858045`
+   （PMS 给同一包内所有 `.so` 加同一个 9 位后缀并改写 SONAME，X5 真机实证）；
+3. 候选目录：自身目录 → `$LOLIAPP_JSAPI_LIBDIR` → `$LOLIAPP_DEVICE` → 默认搜索路径；
+4. 每个目录下候选名：`<stem><后缀>.so` → `<stem>.so` → `<SONAME>`（默认路径只有后两个）；
+5. 全失败不崩：curl 缺 → `Fetch` 两个方法返回 0、`version()` 里 `curl=none`；
+   sqlite 缺 → `Dbase` 为 `null`，JS 侧 `summary()` 判出 `dbase=false` 并降级。
 
 ## 源码组织
 
-`native/csrc/` 按能力分文件，每个单元 < 20KB；`bpnnet.c` 只留导出入口与模块注册：
+每个单元 < 20KB；`bridge.c` 只留导出入口与模块注册。
 
 | 文件 | 内容 |
 |---|---|
-| `bpnnet.c` | `custom_init_jsapis`（唯一导出）、`registerCModuleLoader`、`bpnnet_module_init` 的注册表 |
-| `bpnnet_common.c` | 时间、`dup_str`、响应/JSON 输出缓冲（`jbuf_*`） |
-| `bpnnet_fs.c` | fs 实现 + `fs*` 绑定 |
-| `bpnnet_http.c` | libcurl 声明、`do_http`/`do_download` + `startRequest`/`startDownload` 绑定 |
-| `bpnnet_exec.c` | `fork` + `/bin/sh -c` + 超时强杀 + `startExec` 绑定 |
-| `bpnnet_job.c` | 任务队列、后台线程、TLS 降级标志 + `takeResult`/`cancelAll` 绑定 |
-| `bpnnet_internal.h` | 共享结构体、宏与跨文件函数声明（仅本目录内部用） |
+| `bridge.c` | `custom_init_jsapis`（唯一导出）、`registerCModuleLoader("bridge", …)`、`version()` |
+| `bridge_common.c` | 时间、`bridge_dup_str`、响应/JSON 输出缓冲（`bridge_jbuf_*`） |
+| `bridge_fs.c` | `Datas` 实现与绑定 |
+| `bridge_http.c` | libcurl 请求 / 整文件下载（经函数表调用）与 `Fetch` 绑定 |
+| `bridge_exec.c` | `fork` + `/bin/sh -c` + 超时强杀与 `Shell` 绑定 |
+| `bridge_job.c` | 任务队列 / 后台线程 / TLS 降级标志 + `takeResult` / `cancelAll` |
+| `bridge_db.c` | `Dbase`：SQLite `Database` / `Statement`（经函数表调用） |
+| `bridge_loader.c` | `dladdr` 定位 + 候选 `dlopen` + curl / sqlite 函数表（`bridge_curl()` / `bridge_sqlite()`） |
+| `bridge_internal.h` | 共享结构体、宏、函数表定义与跨文件声明（仅本目录内部用） |
 
-跨文件函数去掉 `static`，并在 `bpnnet_internal.h` 里用 `BPNNET_INTERNAL`
-（`__attribute__((visibility("hidden")))`）显式标成 hidden——不依赖编译参数、
-也不会在 `-fPIC` 下多绕一层 GOT。新增文件要同步加进 `build-aarch64.sh` 的源文件列表。
+跨文件函数去掉 `static`，并在 `bridge_internal.h` 里用 `BRIDGE_INTERNAL`
+（`__attribute__((visibility("hidden")))`）显式标成 hidden。新增文件要同步加进 `native/build.sh`
+的 `SRCS`。
+
+## 三个 ABI 变体
+
+`native/profiles.json` 是变体、编译目标、vendor 族的唯一出处（`scripts/stage_abi.py` 也读它）：
+
+| variant | 设备 | 编译目标 | vendor | 产物 |
+|---|---|---|---|---|
+| `glibc-s` | S7 / X5 / S6P | `arm-linux-gnueabihf.2.17`（zig） | `s6p` | `native/prebuilt/glibc-s/libjsapi_bridge.so` |
+| `glibc-x` | X3S | `aarch64-linux-gnu.2.28`（zig） | `x3s` | `native/prebuilt/glibc-x/libjsapi_bridge.so` |
+| `uclibc-a` | A6P | Buildroot 2018.11 uClibc 工具链 | `a6p` | `native/prebuilt/uclibc-a/libjsapi_bridge.so` |
+
+armv7-glibc 只出一个变体：S7 / X5 / S6P 的 vendor 库本来就是同一份二进制，2.17 目标编一次即可。
+aarch64 的 vendor 用 **X3S 真机 `/usr/lib` 的原件**（curl 7.58 系、sqlite 3.21.0），不用 P5 的
+versionInfo——那两份要 GLIBC_2.34 + OpenSSL 3，X3S 装不上。
 
 ## 构建
 
-产物已入库（`libs/arm64-cherry3566/libjsapi_bpnnet.so`），正常 `bash scripts/build.sh`
-不需要 zig。只有改 C 源码时才重新编：
+```bash
+bash native/fetch-vendor.sh        # 拉 vendor 原件（只需一次，产物入库）
+bash native/build.sh glibc-s       # 单个变体（zig 交叉编译）
+bash native/build.sh               # 不给参数：按 profiles.json 顺序编 zig 的两个变体
+bash native/build-uclibc-remote.sh <ssh主机>   # uclibc-a：借一台 Linux 主机编，只把 .so 拉回来
+python native/tools/inspect_elf.py native/prebuilt/glibc-s/libjsapi_bridge.so --variant glibc-s
+```
+
+- zig 路径由 `native/find-zig.sh` 解析（`$ZIG` 显式指定 → `.venv-zig` → PATH → 工作区便携 zig）。
+- `uclibc-a` 的编译器是**厂商的 x86_64 Linux 可执行文件**，Windows / macOS 上解包也跑不起来
+  （`fetch-toolchain.sh` 会实跑一次 `gcc --version` 判定并如实报错）。所以这条走
+  `build-uclibc-remote.sh`：把源码传过去 → 远端下工具链（同 URL / sha256）→ 厂商 gcc 编 →
+  只把 `native/prebuilt/uclibc-a/libjsapi_bridge.so` 拉回来。有 Linux（含 WSL2）时可以省掉这层，
+  直接 `fetch-toolchain.sh` + `build.sh uclibc-a`。
+- 产物入库，日常 `bash scripts/build.sh` 不需要任何交叉工具链；只有改 C 源码才重编。
+
+三个变体共用的编译项与理由：
+
+- `-D_FILE_OFFSET_BITS=64`（armv7 必需）：不加它，32 位 `stat()` 在真机上每次 `EINVAL(22)`，
+  现象是 `Datas.exists` 永远 false、下载读不到大小（实测 `sizeof(struct stat)=88`、
+  `stat64=104`，见 [`../docs/X5适配.md`](../docs/X5适配.md) §2.2）。aarch64 是 LP64，不需要。
+- `-Wl,--version-script=native/exports.map` 只导出 `custom_init_jsapis`：否则 zig 的
+  compiler_rt 会带进数百个导出符号，与宿主进程的同名符号互相插桩。
+- `-Wl,-soname,libjsapi_bridge.so`：装机后 PMS 会再改写内嵌名。
+
+## vendor 库
+
+`bash native/fetch-vendor.sh` 生成 `native/vendor/{s6p,a6p,x3s}/{lib,include}/` 与
+`native/vendor/SHA256SUMS`（每个 lib 一行，注释里写来源与整包 sha256）。
+
+| 族 | curl | sqlite3 | 备注 |
+|---|---|---|---|
+| `s6p` | 7.77.0 | 3.33.0 | S6P versionInfo（S7 / X5 / S6P 共用）；`libsqlite3.so` 与 X5 `/usr/lib/libsqlite3.so.0` 逐字节相同 |
+| `a6p` | 7.79.1 | 3.39.2（`KSQLite` 定制分支） | A6P versionInfo；uClibc |
+| `x3s` | 7.58 系 | 3.21.0 | X3S 真机 `/usr/lib` 原件；头文件取上游 curl 7.58.0 / sqlite 3.21.0 |
+
+包内文件名保持 vendor 原名（`libcurl.so` / `libsqlite3.so`）：装机后 PMS 本来就会改名并改写
+SONAME，预先按 SONAME 命名没有意义。bridge 自己只经 `dlsym` 调用这两个库，所以 vendor 的
+`include/` 不参与编译，留作对照真机库版本。
+
+## 设备侧验证
 
 ```bash
-python -m venv .venv-zig
-.venv-zig/bin/pip install ziglang
-bash native/build-aarch64.sh
+devctl run 'grep -E "libcurl|libsqlite3" /proc/$(pidof miniapp)/maps'   # 必须指向 <slot>/libs/
 ```
 
-`build-aarch64.sh` 用 zig 交叉编译 **aarch64-linux-gnu.2.29**，链接 `native/stubs-aarch64/`
-里的设备原件（只满足链接期符号解析），产物落到 `libs/arm64-cherry3566/`，随后用
-`native/tools/inspect_elf.py` 自检：ELF class 与机器类型（ELF64/AArch64 或 ELF32/ARM）/ glibc 需求 /
-`custom_init_jsapis` 导出 / 无内部符号泄漏。
-
-armhf 版有两个**不能删**的编译项（`build-armhf.sh` 里有注释与实测数字）：
-
-- `-D_FILE_OFFSET_BITS=64`：不加它，zig 编出的 32 位 `stat()` 在 X5 上每次 `EINVAL(22)`，
-  fs 能力全废（`exists` 永远 false、下载读不到大小）。
-- `-Wl,--version-script=native/exports.map`：压掉 zig compiler_rt 带进来的数百个导出符号，
-  否则会和宿主进程的同名符号互相插桩。
-
-`stubs-armhf/` 的三个桩就是 X5 设备 `/usr/lib` 的原件（`libquickjs.so`、`libcurl.so.4.7.0`、
-`libsqlite3.so.0.8.6`，后者 `sqlite3_libversion` = 3.33.0）。sha256：
-
-```
-187ab0c810e6c501f29de28d564f680b4d3355d1e4f1b87605a404cd7968299f  libquickjs.so
-5215810ee4f9427529f6379e0eae749e0b0d40c120aac67b2e44fc674742f183  libcurl.so.4
-de2c0825ed6bff2485f7de7ad085b1d4c0ce9d7ccda7bd425c5a3a9bd5e4d30b  libsqlite3.so.0
-```
-
-S7 不加载这个扩展：它的平台目录名与两个产物目录都不同 → 装机时两层都被丢弃，
-`import('bpnnet')` 抛错 → `bridge()` 返回 null，全部调用方走原生裸模块，行为与改动前一致。
-
-## 设备侧验证（真机）
-
-```bash
-devctl --device x3s run -- 'L=$(ls -t /userdata/applog/DictPen_*.log | head -1); grep -aE "@@|\[db\]|\[boot\]" $L | tail'
-```
-
-预期启动日志：`[boot] 存储目录 downloads=true cache=true thumbs=true`、
-`[db] 状态库就绪 state.db` / `[db] 索引库就绪 local_index.db`。X5 的实测记录见
-[`../docs/X5适配.md`](../docs/X5适配.md) §五。
-
-八项能力（bridge / fs / exec / http+响应头 / sqlite / curl+`-k` / weapi / 下载引擎）的
-一次性自检在 `src/pages/probe/capability.js`，用 `bash scripts/build_probe.sh` 打独立 appid，
-跑起来看 `[cap]` 日志；换新机型时先跑这个。
+启动日志 `[bridge] shell=1 fetch=1 datas=1 dbase=1`，以及 `version()` 里的
+`curl=<绝对路径> sqlite=<绝对路径>` 是「有没有落到设备库」的直接证据（对应
+[`../docs/history/PStore式机型适配.md`](../docs/history/PStore式机型适配.md) 的门槛 G4）。
+八项能力的一次性自检在 `src/pages/probe/capability.js`，用 `bash scripts/build_probe.sh` 打独立
+appid，跑起来看 `[cap]` 日志。

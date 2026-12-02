@@ -2,38 +2,27 @@
 // 远程日志 / 屏幕日志。
 // console.log 不进 /data/applog/YD_PEN_APP.log（设备实测）—— 唯一可靠的观测通道是把日志
 // POST 回 PC 上的 scripts/logserver.py。
-// 这里直接使用内建 http 模块，不经过 core/infra/net/request.js：
+// 这里直达原生桥的 Fetch，不经过 core/infra/net/request.js：
 //   1) 避免与 Cookie 层互相递归（request -> cookies -> log -> request）
 //   2) 日志请求不该带业务 Cookie
-// 所有日志请求失败都静默（PC 没起 logserver 时不能影响业务）。
+// 所有日志请求失败都静默（PC 没起 logserver 时不能影响业务）；桥缺失只在首条日志时提示一次。
 // 日志服务器地址不写进仓库：构建时用 BPNCM_LOG_SRV=http://<PC>:8888/log 注入
 // （build.sh 写进生成物 logconfig.generated.js）；未注入时走下面的回环缺省，功能零影响
 
 import { LOG_SRV } from './logconfig.generated.js'
+import { getFetch, NO_BRIDGE } from '../platform/bridge.js'
 // 生成物为空（未注入 BPNCM_LOG_SRV）→ 回环缺省：设备上连不通、静默失败
 const SRV = LOG_SRV || 'http://127.0.0.1:8888/log'
 const MAX = 30
 
 let httpReady = null
 function getHttp() {
-  if (!httpReady) httpReady = loadHttp()
+  if (!httpReady) httpReady = getFetch()
   return httpReady
 }
 
-// X3S / X5 没有 http 裸模块 → 回退到原生桥（见 core/platform/bridge.js）
-async function loadHttp() {
-  try {
-    const m = await import('http')
-    const mod = (m && m.default) || m
-    if (mod && typeof mod.request === 'function') return mod
-  } catch (e) {}
-  try {
-    const b = await import('../platform/bridge.js')
-    return await b.bridgeHttp()
-  } catch (e) {
-    return null
-  }
-}
+// 桥缺失只提示一次：每条日志都刷 console.warn 会把系统日志冲爆
+let noBridgeWarned = false
 
 const ring = [] // 最近若干条，供界面直接显示（PC 不在线时也能看）
 
@@ -64,6 +53,13 @@ export function log(tag, msg) {
 async function post(line) {
   try {
     const h = await getHttp()
+    if (!h) {
+      if (!noBridgeWarned) {
+        noBridgeWarned = true
+        console.warn('[log] ' + NO_BRIDGE + '，远程日志停发（本地 ring / 系统日志仍在）')
+      }
+      return
+    }
     // 原始 body 必须放 data 字段（设备实测，其他字段名发空体）
     await h.request({
       url: SRV,

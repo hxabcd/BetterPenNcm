@@ -3,9 +3,8 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { exec as cpExec } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { DatabaseSync } from 'node:sqlite'
+import { makeFakeBridge } from './lib/fakebridge.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 let pass = 0
@@ -16,165 +15,10 @@ const eq = (n, g, w) => (JSON.stringify(g) === JSON.stringify(w) ? ok(n) : bad(n
 const truthy = (n, v) => (v ? ok(n) : bad(n, 'falsy'))
 const slash = (p) => String(p).replace(/\\/g, '/')
 
-const fsShim = {
-  exists: (p) => fs.existsSync(p),
-  stat: async (p) => { const st = fs.statSync(p); return { size: st.size, mtimeMs: st.mtimeMs, mtime: st.mtimeMs / 1000 } },
-  readdir: (p) => fs.readdirSync(p),
-  mkdir: (p) => { fs.mkdirSync(p, { recursive: true }); return true },
-  rm: (p) => { fs.rmSync(p, { recursive: true, force: true }); return true },
-  readFile: (p) => fs.readFileSync(p, 'utf8'),
-  statfs: async () => ({ free: 1e9, total: 1e11 })
-}
-let shSeq = 0
-const procShim = {
-  exec: (cmd, args, opts) => new Promise(function (resolve) {
-    const a = args || []
-    const i = a.indexOf('-c')
-    const script = i >= 0 ? a[i + 1] : [cmd].concat(a).join(' ')
-
-    // 落到临时脚本再执行：与设备同语义，但不受 PC 命令行转义差异影响
-    const file = path.join(globalThis.__shDir, 'c' + (++shSeq) + '.sh')
-    fs.writeFileSync(file, script, 'utf8')
-    cpExec('bash "' + file + '"', { maxBuffer: 8 << 20, timeout: (opts && opts.timeout) || 15000 },
-      function (err, stdout, stderr) {
-        resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: stdout || '', stderr: stderr || '' })
-      })
-  })
-}
-const httpShim = {
-  request: () => ({ on() { return this }, write() {}, end() {}, setTimeout() {}, destroy() {} }),
-  get: () => ({ on() {}, setTimeout() {}, destroy() {} })
-}
-
-function makeSqliteShim() {
-  class Statement {
-    constructor(db, sql) {
-      this.db = db
-      this.sql = sql
-      this.params = []
-      this.st = db.raw.prepare(sql)
-    }
-    async columnNameList() {
-      try {
-        return this.st.columns().map((c) => c.name)
-      } catch (e) {
-        return []
-      }
-    }
-    async bind(...a) {
-      this.params = a.length === 1 && Array.isArray(a[0]) ? a[0] : a
-      return 0
-    }
-    _bind() {
-      return this.params.map((v) => (v === undefined || v === null ? null : v))
-    }
-    async step() {
-      try {
-        if (!this._rows) this._rows = this.st.all(...this._bind())
-        if (!this._i) this._i = 0
-        if (this._i >= this._rows.length) return null
-        return Object.values(this._rows[this._i++])
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async all() {
-      try {
-        return this.st.all(...this._bind()).map((r) => Object.values(r))
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async run() {
-      try {
-        this.st.run(...this._bind())
-        return 0
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async finalize() {
-      return 'OK'
-    }
-  }
-  class Database {
-    constructor() {
-      this.raw = null
-      this.path = ''
-    }
-    async open(p) {
-      try {
-        this.path = p
-        this.raw = new DatabaseSync(p)
-        return 0
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async exec(sql) {
-      try {
-        this.raw.exec(sql)
-        return 0
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async prepare(sql) {
-      try {
-        return new Statement(this, sql)
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async close() {
-      try {
-        if (this.raw) this.raw.close()
-        this.raw = null
-        return 'OK'
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-  }
-  return { Database }
-}
-
 async function prepareTree(sandbox) {
-  const shimDir = path.join(sandbox, '_shim')
-  await fsp.mkdir(shimDir, { recursive: true })
-  const url = (n) => pathToFileURL(path.join(shimDir, n)).href
-  await fsp.writeFile(path.join(shimDir, 'fs.mjs'),
-    'const s = globalThis.__fsShim\nexport default s\n' +
-    ['exists', 'stat', 'readdir', 'mkdir', 'rm', 'readFile', 'statfs'].map(k => 'export const ' + k + ' = (...a) => s.' + k + '(...a)').join('\n') + '\n')
-  await fsp.writeFile(path.join(shimDir, 'process.mjs'),
-    'const p = globalThis.__procShim\nexport default p\nexport const exec = (...a) => p.exec(...a)\n')
-  await fsp.writeFile(path.join(shimDir, 'http.mjs'),
-    'const s = globalThis.__httpShim\nexport default s\nexport const request = (...a) => s.request(...a)\nexport const get = (...a) => s.get(...a)\n')
-  await fsp.writeFile(path.join(shimDir, 'sqlite3.mjs'),
-    'const s = globalThis.__sqliteShim\nexport default s\nexport const Database = s.Database\n')
-
   const dstRoot = path.join(sandbox, 'src')
   for (const axis of ['core', 'ui', 'services']) await fsp.cp(path.join(ROOT, 'src', axis), path.join(dstRoot, axis), { recursive: true })
-  const dst = dstRoot
-  async function walk(dir) {
-    for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name)
-      if (e.isDirectory()) { await walk(p); continue }
-      if (!e.name.endsWith('.js')) continue
-      let s = await fsp.readFile(p, 'utf8')
-      s = s.replace(/from\s+(['"])fs\1/g, "from '" + url('fs.mjs') + "'")
-        .replace(/import\(\s*(['"])fs\1\s*\)/g, "import('" + url('fs.mjs') + "')")
-        .replace(/from\s+(['"])process\1/g, "from '" + url('process.mjs') + "'")
-        .replace(/import\(\s*(['"])process\1\s*\)/g, "import('" + url('process.mjs') + "')")
-        .replace(/from\s+(['"])http\1/g, "from '" + url('http.mjs') + "'")
-        .replace(/import\(\s*(['"])http\1\s*\)/g, "import('" + url('http.mjs') + "')")
-        .replace(/from\s+(['"])sqlite3\1/g, "from '" + url('sqlite3.mjs') + "'")
-        .replace(/import\(\s*(['"])sqlite3\1\s*\)/g, "import('" + url('sqlite3.mjs') + "')")
-      await fsp.writeFile(p, s)
-    }
-  }
-  await walk(dst)
-  return dst
+  return dstRoot
 }
 
 async function main() {
@@ -182,12 +26,8 @@ async function main() {
   const dataDir = slash(path.join(sandbox, 'data'))
   await fsp.mkdir(dataDir, { recursive: true })
   globalThis.$dataDir = dataDir
-  globalThis.__fsShim = fsShim
-  globalThis.__procShim = procShim
-  globalThis.__httpShim = httpShim
-  globalThis.__sqliteShim = makeSqliteShim()
-  globalThis.__shDir = path.join(sandbox, '_sh')
-  await fsp.mkdir(globalThis.__shDir, { recursive: true })
+  // 假原生桥（bridge.js 的 load() 优先取这里，不走 import）
+  globalThis.__bridge_mod = makeFakeBridge({ shDir: path.join(sandbox, '_sh') }).mod
 
   const srcDst = await prepareTree(sandbox)
 
@@ -249,14 +89,16 @@ async function main() {
   truthy('patch 不擦掉原有字段', m2 && m2.n === '歌102' && m2.origin === 2)
 
   console.log('\n' + '='.repeat(56))
+  // 收尾清沙箱：sqlite 长连接没关时 Windows 删不掉（EBUSY），清理失败不影响任何断言结论
+  const cleanup = () => fsp.rm(sandbox, { recursive: true, force: true }).catch(() => {})
   if (fail.length) {
     console.log('结果：' + pass + ' 通过，' + fail.length + ' 失败')
     fail.forEach(f => console.log('  ✗ ' + f))
-    await fsp.rm(sandbox, { recursive: true, force: true })
+    await cleanup()
     process.exit(1)
   }
   console.log('结果：全部 ' + pass + ' 项通过')
-  await fsp.rm(sandbox, { recursive: true, force: true })
+  await cleanup()
 }
 
 main().catch(function (e) { console.error('自检异常：', e); process.exit(1) })

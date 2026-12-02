@@ -140,7 +140,8 @@ src/services/cover/             封面获取与缓存、取色、歌手头像
 src/core/infra/                 boot / nav / net / paths / log / store / util
 src/core/platform/              db（SQLite）、exec、bridge、audio、输入法、触摸
 src/ui/                         视觉令牌、主题、mixin
-native/ + libs/                 X3S / X5 原生扩展（bpnnet + sqlite3）源码与两个平台的产物
+native/                         原生扩展 bridge 的 C 源码、vendor 原件（curl / sqlite3）、三 ABI 产物
+libs/                           构建期生成的平铺 libs/（bridge + vendor 两件），不入库
 scripts/                        构建 / 装机 / 自检 / 图标与令牌生成
 docs/                           专题文档索引
 ```
@@ -155,7 +156,8 @@ docs/                           专题文档索引
 ## 已知边界
 
 - 后台 JS 会冻结：切后台后下载跑完当前片就停，不承诺「后台继续下载」；应用退出后无后台，会直接关闭
-- 平台 `fs` 模块无写接口：结构化数据统一进 SQLite，下载文件由系统 curl 写入，二进制资源走 `http.download`
+- 平台没有文件写入接口：结构化数据统一进 SQLite，下载文件由系统 curl 写入，二进制资源走原生桥 `Fetch.download`
+- 平台能力全部经随包的原生扩展 `bridge` 提供（S7 也走它），所以**装机要按设备 ABI 选包**：`glibc-s`（S7 / X5 / S6P）、`glibc-x`（X3S）、`uclibc-a`（A6P）；装错 ABI 时扩展被宿主跳过，首页会提示「原生桥未加载」
 - 播放缓存受「缓存上限」按播放顺序 LRU 滚动；用户主动下载永久保留，计入「本地下载」
 - 与所有第三方网易云客户端一样，接口可能随官方调整而失效；登录二维码也可能被风控拦截，此时优先用验证码或密码
 

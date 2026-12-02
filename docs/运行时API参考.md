@@ -1,6 +1,8 @@
 # 运行时 API 参考（词典笔 S7）
 
-> **X3S 例外**：X3S（RK3566，fw 3.4.5）没有 `http`/`fs`/`process`/`sqlite3` 裸模块，能力由原生扩展 `bpnnet` + `sqlite3` 补齐；页面视口是 800×254（不是 env 的 800×480）。见 [`X3S适配.md`](X3S适配.md)。本文其余内容以 S7 实测为准。
+> **机型差异**：X3S / X5 的视口是 800×254（不是 env 的 800×480），见 [`X3S适配.md`](X3S适配.md)、[`X5适配.md`](X5适配.md)。
+> 所有机型的平台能力（文件 / 网络 / 命令 / SQLite）都由原生扩展 `bridge` 提供，宿主裸模块 `http`/`fs`/`process`/`sqlite3` 不再使用，见本文 §10。
+> 下文记录的宿主内建模块行为只作为 `bridge` 的对齐依据（S7 实测），不是调用路径。
 
 本文记录当前代码实际使用、且有代码或设备依据的运行时能力。API 签名与调用方式以当前代码为准；设备行为中尚未复核的条目列在文末「真机复核状态」。
 
@@ -15,23 +17,22 @@
 
 `$dataDir` 末尾自带 `/`，字符串中间可能出现连续斜杠；路径归一化走 [`src/core/infra/paths.js`](../src/core/infra/paths.js)。
 
-## 2. 存储：裸模块 `storage`
+## 2. 存储：`storage`（已不用）
 
-`$falcon.jsapi` 是点号展平的 API 表，不是模块注册表；编译器把 `import x from '$jsapi/x'` 替换成 `$falcon.jsapi['x']`。**本项目不用它做存储**——旧实现曾走裸模块 `import('storage')`（构建时外部化，运行时由模块加载器提供）。
+`$falcon.jsapi` 是点号展平的 API 表，不是模块注册表。项目**不用** `storage` 的持久化：全部走文件（§5），落点见 [存储重构.md](存储重构.md) §2。
 
-- 平台 `storage` 的全部 key 落在同一个 `preferences.json`，**每次 `setStorage` 都重写整份**（512KB 写入+回读约 90~270ms）。所以大表不放这里，改落文件与索引库，落点见 [存储重构.md](存储重构.md) §2。
+- 平台 `storage` 的全部 key 落在同一个 `preferences.json`，**每次 `setStorage` 都重写整份**（512KB 写入+回读约 90~270ms）——大表不放这里。
 - 裸模块**没有 `getStorageInfo`**（见 §14），`getStorageKeys` / `clearStorage` 未在项目中使用。
-- 当前持久化全部走文件：[`src/core/infra/store.js`](../src/core/infra/store.js)（顶层 JSON 键值，原名同签名替代 storage）、
+- 当前持久化：[`src/core/infra/store.js`](../src/core/infra/store.js)（顶层 JSON 键值）、
   [`src/core/platform/db.js`](../src/core/platform/db.js)（SQLite 索引库）、[`src/services/player/media.js`](../src/services/player/media.js)（每曲一目录）。
-  只有迁移脚本仍读旧的 `storage/preferences.json`（迁移入口已随迁移完成移除，此行为不再存在）。
 
 音频/传感器同样走裸模块导入（`soundPlayer` / `global` 等）。
 
-## 3. 网络：内建 `http`
+## 3. 网络：`bridge` 的 `Fetch`（宿主 `http` 同形）
 
 ```js
-const m = await import('http')
-const http = (m && m.default) || m
+const f = await getFetch()        // src/core/platform/bridge.js
+const r = await f.request({ url, method, headers, data, timeout })
 ```
 
 成员：`request / download / postFormData / on / off`。
@@ -73,19 +74,19 @@ const sp = new SoundPlayer()
 
 ## 5. 文件与路径
 
-`fs` 裸模块：`exists / stat / statfs / readdir / readFile / mkdir / rm` ——
-**没有写入接口**（`writeFile` / `appendFile` / `rename` / `unlink` 实测都是 `undefined`），
-也没有 `fs.unlink`。
+`bridge` 的 `Datas`（对齐宿主 `fs` 的语义）：`exists / stat / readdir / readText / mkdir / rm`，
+同步调用、失败给安全默认。**没有写入接口**（宿主 `fs` 的 `writeFile` / `appendFile` / `rename` /
+`unlink` 实测都是 `undefined`），所有写都走 SQLite 或 curl 落盘。
 
-> ⚠ **不要在应用里用 shell 重定向写文本文件。** 一次 `process.exec` 就是一次 fork
+> ⚠ **不要在应用里用 shell 重定向写文本文件。** 一次 `Shell.exec` 就是一次 fork
 > （真机 92~139ms），超过 60KB 还要分片、每片再一次 fork —— 134KB 的播放快照实测要 2511ms。
-> 结构化数据一律进 SQLite（下一节），二进制文件走 `http.download({url, outPath})`。
+> 结构化数据一律进 SQLite（下一节），二进制文件走 `Fetch.download({url, outPath})`。
 
-- `fs.mkdir(path)` **递归**：`mkdir('a/b/c')` 一次建多级，不需要先建父目录。
-- `fs.rm(path)` **递归**：删目录会连内容一起删；删不存在的路径不抛异常。
-- `fs.readdir` 当前固件返回**文件名数组（字符串）**；部分固件返回 `{name}` 对象，[`src/core/platform/fsutil.js`](../src/core/platform/fsutil.js) 兼容两种形状。
-- 二进制落盘：`http.download({url, outPath})`；下载引擎用 `process.exec` + 系统 curl 写 `.part`。
-- `fs.statfs('/userdisk')` 的 `free/total` 语义可疑（可能 free > total），**可用空间用**：
+- `Datas.mkdir(path)` **递归**：`mkdir('a/b/c')` 一次建多级，不需要先建父目录。
+- `Datas.rm(path)` **递归**：删目录会连内容一起删；删不存在的路径不报错。
+- `Datas.readdir` 当前固件返回**文件名数组（字符串）**；部分固件返回 `{name}` 对象，[`src/core/platform/fsutil.js`](../src/core/platform/fsutil.js) 兼容两种形状。
+- 二进制落盘：`Fetch.download({url, outPath})`；下载引擎用 `Shell` + 系统 curl 写 `.part`。
+- 宿主 `fs.statfs('/userdisk')` 的 `free/total` 语义可疑（可能 free > total），**可用空间用**：
 
 ```bash
 df -k /userdisk | tail -1 | awk '{print $4}'
@@ -93,10 +94,9 @@ df -k /userdisk | tail -1 | awk '{print $4}'
 
 - 目录统计一次 exec 拿全：`ls -1 <dir> | grep -cE '[.](mp3|flac)$'` + `du -sk <dir> | cut -f1`；目录不存在时 du 的 KB 列可能是空串，解析要容忍。
 
-### 5.1 SQLite（`sqlite3` 裸模块）
+### 5.1 SQLite（`Dbase` / 宿主 `sqlite3` 同形）
 
-`const m = await import('sqlite3'); const db = new m.Database()` —— **平台有原生模块**，
-不需要走 CLI。S7 实测全通：
+`const dbase = await getDbase(); const db = new dbase.Database()` —— **原生模块，不走 CLI**。S7 实测全通：
 
 | 调用 | 结果 |
 |---|---|
@@ -115,12 +115,12 @@ df -k /userdisk | tail -1 | awk '{print $4}'
 - 同样 134KB：原生 bind+step 写 10ms、读回 2ms；shell 分片写文本文件 2511ms。
 - 用法与表结构见 [`存储重构.md`](存储重构.md) §1，通道取舍见同文 §4。
 
-## 6. 子进程 `process.exec` 与系统 curl
+## 6. 子进程 `bridge` 的 `Shell`（宿主 `process.exec` 同形）
 
 ```js
-const P = (await import('process')).default
+const P = await getShell()        // src/core/platform/bridge.js
 const r = await P.exec('/bin/sh', ['-c', cmd], { timeout: 8000, maxBuffer: 262144 })
-// -> { code, signal, stdout, stderr }
+// -> { code, stdout, stderr }
 ```
 
 - **exec 不解析 shell 命令串**：`P.exec('echo hi')` 会把整串当可执行文件路径（code=127）；必须 `P.exec('/bin/sh', ['-c', cmd])`。
@@ -173,14 +173,19 @@ g.startTextEdit(JSON.stringify(cfg))
 - `miniapp_cli` 常用：`install / uninstall / start / capture / injectKey / memoryApp / setRenderConfig`。截图用 `capture`；本项目不用 `captureFB`（原始帧缓冲，需额外解码）。
 - 设备驱动：`miniapp_cli start <appid> <裸页名>` 的页名写裸名；**应用运行中页名同样生效**（实测 settings / queue / downloads 均可直接切页）；带 flag（如 `--settings`）会被当成页面文件名 → 黑屏。`injectKey` 不驱动 UI，遥控走 `/tmp/bpncm_cmd.log`。注意这里是**直接 navTo 页面 key**（绕过本项目导航层），只适合调试单页显示。
 
-## 10. 原生库
+## 10. 原生库 `bridge`
 
-当前**使用**一个原生扩展库，为 X3S 与 X5 补能力（同一份 C 源码、两个平台目录）：
+平台能力（文件 / 网络 / 命令 / SQLite）全由随包的原生扩展 `bridge` 提供，JS 唯一入口
+[`src/core/platform/bridge.js`](../src/core/platform/bridge.js)：四个命名空间 `Shell` / `Fetch` /
+`Datas` / `Dbase`，长操作在原生后台线程跑、JS 轮询 `takeResult`。宿主自带的 `fs` / `http` /
+`process` / `sqlite3` 裸模块不再使用（S7 也不用），本文前面的宿主模块行为只作 `bridge` 的对齐依据。
 
-- 源码 `native/`，两个交叉编译目标：X3S `aarch64-linux-gnu.2.29` → `libs/arm64-cherry3566/libjsapi_bpnnet.so`；X5 `arm-linux-gnueabihf.2.23` → `libs/arm-coco/libjsapi_bpnnet.so`。两份产物都入库，构建时随 `.amr` 打包并保留 `libs/<平台>/` 路径；装机时由设备 PMS 认出本机那一层、改名成 `libs/`，其它平台目录丢弃（PMS 规则，X3S/S7 侧未在真机核对）。
-- 两个机型都由运行时（libfalcon 的 `dynamic_load_jsapi` → `custom_init_jsapis()`）加载，注册裸模块 `bpnnet`（fs / libcurl request·download / exec）与 `sqlite3`；依赖设备 `/usr/lib` 的 `libcurl.so.4` / `libsqlite3.so.0`（X5 是 3.33.0、X3S 是 3.21.0）。JS 侧封装在 [`src/core/platform/bridge.js`](../src/core/platform/bridge.js)；`net/request.js`、`infra/log.js`、`platform/fsutil.js`、`platform/exec.js` 先试原生裸模块，import 失败才回退到 `bpnnet`。
-- **S7 不加载**：包装进去的 `.so` 是 aarch64（X3S）与 armhf（X5）两份，按 PMS「只挑本机平台目录」的规则，S7 上两层都不匹配、不会被加载（该机型的平台目录名未在真机核对，回归项见 [`X5适配.md`](X5适配.md) §六）；`import('bpnnet')` 抛错 → `bridge()` 永久返回 null，全部走原生裸模块，行为与引入扩展前一致。
-- 详见 [`X3S适配.md`](X3S适配.md)、[`X5适配.md`](X5适配.md) 与 [`native/README.md`](../native/README.md)。
+包内 `libs/` 平铺三件（`libjsapi_bridge.so` + vendor 的 `libcurl.so` / `libsqlite3.so`），一个包一个
+ABI：`glibc-s`（S7 / X5 / S6P）、`glibc-x`（X3S）、`uclibc-a`（A6P）。bridge 的 `DT_NEEDED` 只有
+libc / libpthread / libdl，两个库在运行期 `dlopen`（`dladdr` 取自身路径 + PMS 后缀定位同包库）。
+
+观测：`[bridge] shell=1 fetch=1 datas=1 dbase=1`、`[bridge] 就绪 curl=<路径> sqlite=<路径>`；真机上
+这两个路径应指向 `<pkg>/<appid>/<slot>/libs/`。成员表与定位算法见 [`native/README.md`](../native/README.md)。
 
 ## 11. 音质与 FLAC
 

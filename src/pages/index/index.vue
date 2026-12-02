@@ -26,6 +26,7 @@
         <div class="idx-tx">
           <text class="idx-nm">{{ nowTitle }}</text>
           <text class="idx-ar">{{ nowArtist }}</text>
+          <text v-if="capWarn" class="idx-warn">{{ capWarn }}</text>
 
           <now-lyric />
         </div>
@@ -90,6 +91,7 @@ import { accentMixin } from '../../ui/mixins/accent.js';
 import { aIcon } from "../../assets/icons.js";
 import { BUILD_TAG } from "../../core/infra/buildInfo.js";
 import { log } from '../../core/infra/log.js';
+import { summary as bridgeSummary, NO_BRIDGE } from '../../core/platform/bridge.js';
 import { pageFrameMixin } from '../../ui/mixins/frame.js';
 import { pageBusMixin } from '../../ui/mixins/pagebus.js';
 import { bindPageVis } from '../../ui/vis.js';
@@ -145,6 +147,12 @@ export default {
       dlCount: 0, 
       dlBytes: 0,
       dlLoaded: false, 
+
+      // 能力缺口位（必须在 data 里声明：后加的属性不参与响应式）。
+      // noNet = 没有 Fetch 通道；bridgeWarn = 原生桥整体没加载。
+      // ⚠ 与「离线」是两件事：离线由 net/status.js 的 isOffline() 决定，别混
+      noNet: false,
+      bridgeWarn: false,
     };
   },
   computed: {
@@ -203,6 +211,14 @@ export default {
       return this.fgIcon(this.st.paused || !this.st.isPlaying ? "play" : "pause");
     },
 
+    // 卡片副行的能力提示：桥整体没加载优先（这时四个能力全缺，再报「无网络通道」是误导），
+    // 只是缺 Fetch 通道才单独说「无网络通道」
+    capWarn() {
+      if (this.bridgeWarn) return NO_BRIDGE;
+      if (this.noNet) return "无网络通道";
+      return "";
+    },
+
   },
   mounted() {
     const self = this;
@@ -230,6 +246,14 @@ export default {
     this.onPlayer(player.state());
     this.syncHist();
     this.syncLogin();
+
+    // 启动体检（bridge.js 进程内缓存，boot 已探过一次）：缺 Fetch 通道与桥整体缺失分开记。
+    // 挂两遍时各写各的实例，幂等
+    bridgeSummary().then(function (s) {
+      if (self._dead) return;
+      self.noNet = !s.fetch;
+      self.bridgeWarn = s.level === "warn";
+    });
 
     // 本地下载卡：下载活动订阅（进度）+ 计数（文件系统的真相；exec 一次别频繁调）
     // bindDl = 订阅 + 可见性门控 + 首帧快照（主页被上层页盖住时不落 data，见 ui/mixins/dlsub.js）
@@ -503,6 +527,13 @@ export default {
   lines: 1;
   text-overflow: ellipsis;
   margin-top: 1.6vh;
+}
+.idx-warn {
+  font-size: @fs-mute;
+  color: @accent;
+  lines: 1;
+  text-overflow: ellipsis;
+  margin-top: 1.2vh;
 }
 
 .idx-acts {

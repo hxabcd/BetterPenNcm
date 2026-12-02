@@ -1,14 +1,13 @@
 
 
 // 下载元数据 / 退出对账离线自检（**不是产品代码**，只在 PC 上用 Node 跑）：node scripts/download_selftest.mjs
-// 做法：整棵 src 复制到临时目录，只把平台说明符（fs / process / http / sqlite3）换成 shim，其余代码一字不改。
+// 做法：整棵 src 复制到临时目录，只把原生桥注入成 globalThis.__bridge_mod（bridge.js 的 load() 优先取它），其余代码一字不改。
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { exec as cpExec } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { DatabaseSync } from 'node:sqlite'
+import { makeFakeBridge } from './lib/fakebridge.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 let pass = 0
@@ -18,111 +17,7 @@ const bad = (n, d) => { failures.push(n + (d ? ' — ' + d : '')); console.log('
 const eq = (n, g, w) => (JSON.stringify(g) === JSON.stringify(w) ? ok(n) : bad(n, 'got=' + JSON.stringify(g) + ' want=' + JSON.stringify(w)))
 const truthy = (n, v) => (v ? ok(n) : bad(n, 'falsy'))
 
-const fsShim = {
-  exists: (p) => fs.existsSync(p),
-  stat: async (p) => {
-    const st = fs.statSync(p)
-    return { size: st.size, mtimeMs: st.mtimeMs, mtime: st.mtimeMs / 1000, isDirectory: () => st.isDirectory() }
-  },
-  readdir: (p) => fs.readdirSync(p),
-  mkdir: (p) => { fs.mkdirSync(p, { recursive: true }); return true },
-  rm: (p) => { fs.rmSync(p, { recursive: true, force: true }); return true },
-  readFile: (p) => fs.readFileSync(p, 'utf8'),
-  statfs: async () => ({ free: 1e9, total: 1e11 })
-}
-
-let shSeq = 0
-let shDir = ''
-const procShim = {
-  exec: (cmd, args, opts) => new Promise(function (resolve) {
-    const a = args || []
-    const i = a.indexOf('-c')
-    const script = i >= 0 ? a[i + 1] : [cmd].concat(a).join(' ')
-    const file = path.join(shDir, 'cmd' + (++shSeq) + '.sh')
-    fs.writeFileSync(file, script, 'utf8')
-    cpExec('bash "' + file + '"', {
-      maxBuffer: 8 << 20,
-      timeout: (opts && opts.timeout) || 15000
-    }, function (err, stdout, stderr) {
-      resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: stdout || '', stderr: stderr || '' })
-    })
-  })
-}
-
-const httpShim = {
-  request: () => ({ on() { return this }, write() {}, end() {}, setTimeout() {}, destroy() {} }),
-  get: () => ({ on() {}, setTimeout() {}, destroy() {} })
-}
-
-function makeSqliteShim() {
-  class Statement {
-    constructor(db, sql) {
-      this.db = db
-      this.st = db.raw.prepare(sql)
-      this.params = []
-    }
-    async columnNameList() {
-      try { return this.st.columns().map((c) => c.name) } catch (e) { return [] }
-    }
-    async bind(...a) {
-      this.params = a.length === 1 && Array.isArray(a[0]) ? a[0] : a
-      return 0
-    }
-    _bind() {
-      return this.params.map((v) => (v === undefined || v === null ? null : v))
-    }
-    async step() {
-      try {
-        if (!this._rows) { this._rows = this.st.all(...this._bind()); this._i = 0 }
-        if (this._i >= this._rows.length) return null
-        return Object.values(this._rows[this._i++])
-      } catch (e) { return String((e && e.message) || e) }
-    }
-    async all() {
-      try { return this.st.all(...this._bind()).map((r) => Object.values(r)) } catch (e) { return String((e && e.message) || e) }
-    }
-    async run() {
-      try { this.st.run(...this._bind()); return 0 } catch (e) { return String((e && e.message) || e) }
-    }
-    async finalize() { return 'OK' }
-  }
-  class Database {
-    constructor() { this.raw = null; this.path = '' }
-    async open(p) {
-      try { this.path = p; this.raw = new DatabaseSync(p); return 0 } catch (e) { return String((e && e.message) || e) }
-    }
-    async exec(sql) {
-      try { this.raw.exec(sql); return 0 } catch (e) { return String((e && e.message) || e) }
-    }
-    async prepare(sql) {
-      try { return new Statement(this, sql) } catch (e) { return String((e && e.message) || e) }
-    }
-    async close() {
-      try { if (this.raw) this.raw.close(); this.raw = null; return 'OK' } catch (e) { return String((e && e.message) || e) }
-    }
-  }
-  return { Database }
-}
-
 async function prepareTree(sandbox) {
-  const shimDir = path.join(sandbox, '_shim')
-  await fsp.mkdir(shimDir, { recursive: true })
-  const fsUrl = pathToFileURL(path.join(shimDir, 'fs.mjs')).href
-  const procUrl = pathToFileURL(path.join(shimDir, 'process.mjs')).href
-  const httpUrl = pathToFileURL(path.join(shimDir, 'http.mjs')).href
-  const sqliteUrl = pathToFileURL(path.join(shimDir, 'sqlite3.mjs')).href
-
-  await fsp.writeFile(path.join(shimDir, 'fs.mjs'),
-    'const s = globalThis.__fsShim\nexport default s\n' +
-    ['exists', 'stat', 'readdir', 'mkdir', 'rm', 'readFile', 'statfs']
-      .map((k) => 'export const ' + k + ' = (...a) => s.' + k + '(...a)').join('\n') + '\n')
-  await fsp.writeFile(path.join(shimDir, 'process.mjs'),
-    'const p = globalThis.__procShim\nexport default p\nexport const exec = (...a) => p.exec(...a)\n')
-  await fsp.writeFile(path.join(shimDir, 'http.mjs'),
-    'const s = globalThis.__httpShim\nexport default s\nexport const request = (...a) => s.request(...a)\nexport const get = (...a) => s.get(...a)\n')
-  await fsp.writeFile(path.join(shimDir, 'sqlite3.mjs'),
-    'const s = globalThis.__sqliteShim\nexport default s\nexport const Database = s.Database\n')
-
   const srcDst = path.join(sandbox, 'src')
   for (const axis of ['core', 'ui', 'services']) {
     await fsp.cp(path.join(ROOT, 'src', axis), path.join(srcDst, axis), { recursive: true })
@@ -132,36 +27,11 @@ async function prepareTree(sandbox) {
   const buildInfo = path.join(srcDst, 'core/infra/buildInfo.js')
   if (!fs.existsSync(buildInfo)) await fsp.writeFile(buildInfo, "export const BUILD_TAG = 'selftest'\n")
   await fsp.writeFile(path.join(srcDst, 'package.json'), '{"type":"module"}\n')
-
-  async function walk(dir) {
-    for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name)
-      if (e.isDirectory()) { await walk(p); continue }
-      if (!e.name.endsWith('.js')) continue
-      let s = await fsp.readFile(p, 'utf8')
-      s = s.replace(/from\s+(['"])fs\1/g, "from '" + fsUrl + "'")
-      s = s.replace(/import\(\s*(['"])fs\1\s*\)/g, "import('" + fsUrl + "')")
-      s = s.replace(/from\s+(['"])process\1/g, "from '" + procUrl + "'")
-      s = s.replace(/import\(\s*(['"])process\1\s*\)/g, "import('" + procUrl + "')")
-      s = s.replace(/from\s+(['"])http\1/g, "from '" + httpUrl + "'")
-      s = s.replace(/import\(\s*(['"])http\1\s*\)/g, "import('" + httpUrl + "')")
-      s = s.replace(/from\s+(['"])sqlite3\1/g, "from '" + sqliteUrl + "'")
-      s = s.replace(/import\(\s*(['"])sqlite3\1\s*\)/g, "import('" + sqliteUrl + "')")
-      await fsp.writeFile(p, s)
-    }
-  }
-  for (const axis of ['core', 'ui', 'services']) await walk(path.join(srcDst, axis))
   return srcDst
 }
 
 const sandbox = await fsp.mkdtemp(path.join(os.tmpdir(), 'bpncm-dl-'))
-shDir = path.join(sandbox, '_sh')
-await fsp.mkdir(shDir, { recursive: true })
-
-globalThis.__fsShim = fsShim
-globalThis.__procShim = procShim
-globalThis.__httpShim = httpShim
-globalThis.__sqliteShim = makeSqliteShim()
+globalThis.__bridge_mod = makeFakeBridge({ shDir: path.join(sandbox, '_sh') }).mod
 
 const dataDir = path.join(sandbox, 'appdata')
 await fsp.mkdir(path.join(dataDir, 'downloads'), { recursive: true })

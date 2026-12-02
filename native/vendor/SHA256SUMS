@@ -1,0 +1,19 @@
+# native/vendor 的原件校验和（bash native/fetch-vendor.sh 生成，勿手改）
+#
+# s6p / a6p 来自 penosext/Cloudpan 的 versionInfo 包，下载后先校整包 sha256 再解包：
+#   S6P  https://github.com/penosext/Cloudpan/releases/download/PenS6Pro/S6PversionInfo.tar.gz
+#        整包 sha256 0a3d2788a4e7bcb91eda1ea0a819ccd11c0ef6344d03b69b8a7b3cfde68f1bee
+#   A6P  https://github.com/penosext/Cloudpan/releases/download/PenA6Pro/A6PversionInfo.tar.gz
+#        整包 sha256 aaaa307c674377d1805c6d6795803b728a25549b162ecbd0f869f75bfee0d45b
+# x3s 是 X3S 真机 /usr/lib 的原件（安装时 PMS 会改名加后缀，入库保持原名）：
+#   libcurl.so     ← /usr/lib/libcurl.so.4（curl 7.58 系）
+#   libsqlite3.so  ← /usr/lib/libsqlite3.so.0（3.21.0）
+#   头文件：curl 7.58.0 / sqlite 3.21.0 上游原件
+#
+# 格式：<sha256>  <相对本目录的路径>
+4374e0d128a6b364aa77ce86790f316a48255defa3d4ff78bce501bfacbc1dc6  s6p/lib/libcurl.so
+de2c0825ed6bff2485f7de7ad085b1d4c0ce9d7ccda7bd425c5a3a9bd5e4d30b  s6p/lib/libsqlite3.so
+68599d7d892ff6765f7d7dabeecce8bb5aa349a0d74947d52e546214bcd1d69c  a6p/lib/libcurl.so
+4666edf8a9c795e0ec6a3161f6a7c010b065ba1355d0815ca5825846569aef27  a6p/lib/libsqlite3.so
+a6fb632dc69b1fa2aa5609cac495853fccf47082ae648a0e06bb945f4b9cdad8  x3s/lib/libcurl.so
+7274499b387fc99a392181a8a05988854bb3b01ef791cd82d9ce93b4345e1dd5  x3s/lib/libsqlite3.so

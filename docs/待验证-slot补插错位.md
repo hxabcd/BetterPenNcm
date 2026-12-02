@@ -66,10 +66,10 @@ Q4: 蓝[5,25) 白[25,45) 青[45,235) 黄[235,245)
 ```bash
 # 1. app.json 的 index 临时改成 pages/probe_slot/probe_slot_q.vue
 # 2. 构建 + 装机（独立 appid，不碰正式数据）
-python ../../tools/dictpen-dev/devctl.py --project . --device <s7|x3s> build
-python ../../tools/dictpen-dev/devctl.py --project . --device <s7|x3s> install --no-build
+devctl --project . --device <s7|x3s> build
+devctl --project . --device <s7|x3s> install --no-build
 # 3. 逐帧截图（每次间隔 ~0.8s，覆盖 10 个阶段）
-python ../../tools/dictpen-dev/devctl.py --project . --device <s7|x3s> capture shot.png
+devctl --project . --device <s7|x3s> capture shot.png
 ```
 
 复验原始场景时需补：让探针页自身走一遍 navTo→finish→navTo（制造重复挂载），并让 slot 内容由异步回调置位。

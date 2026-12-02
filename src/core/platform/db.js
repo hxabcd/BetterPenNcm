@@ -1,6 +1,6 @@
 
 
-// SQLite 通道 —— 原生 import('sqlite3') 模块，不走 CLI。
+// SQLite 通道 —— 原生桥的 Dbase 命名空间（Database / Statement），不走 CLI。
 // ⚠ 不要改回 process.exec + /usr/bin/sqlite3：每次调用 = 一次 fork（S7 真机实测 92~139ms/次），
 // 且 SQL 不能走命令行参数（非 ASCII 会经本机代码页转换），只能写临时 .sql 文件再 .read，
 // 每读一次表还多付两次文件 I/O。同一份 134KB 数据真机实测：原生 sqlite 写入 10ms / 读回 2ms，
@@ -13,9 +13,10 @@
 //     track_meta（每曲元数据）、track_lyric（每曲歌词）。丢了要重新登录 / 丢播放进度，
 //     所以和索引库里外分开：重置索引不会碰到登录态。
 //
-// 故障语义：所有函数不抛 —— 通道不可用（没有 sqlite3 原生模块 / 打不开库）时 data() 给空表，
+// 故障语义：所有函数不抛 —— 通道不可用（桥没提供 Dbase / 打不开库）时 data() 给空表，
 // 上层按「没有本地库」降级；文件系统才是真相，索引丢了能重建，好过整个应用起不来。
 
+import { getDbase } from './bridge.js'
 import { ensureDir } from './fsutil.js'
 import { dbFile, stateDbFile, normDir } from '../infra/paths.js'
 import { log } from '../../core/infra/log.js'
@@ -135,22 +136,21 @@ const BANKS = {
 /**
  * 打开某个库并建表（幂等）。返回 Database 实例；**通道不可用时返回 null**（调用方按空库降级）。
  *
- * 用动态 `import()` 而不是顶层静态 import：与工程里 `import('fs')` / `import('process')`
- * 同一形态 —— 裸模块由运行时解析，打包器不插手；模块缺失时也只是这一处失败。
+ * Database / Statement 的形状由原生桥的 Dbase 给出（与旧内建模块同形：
+ * open / exec / prepare / close，bind / run / all / columnNameList / finalize）。
  */
 function ensureBank(name) {
   if (readies[name]) return readies[name]
   const bank = BANKS[name]
   readies[name] = (async function () {
     try {
-      const m = await import('sqlite3')
-      const sqlite3 = (m && m.default) || m
-      if (!sqlite3 || typeof sqlite3.Database !== 'function') {
-        log('db', '平台没有 sqlite3 原生模块，' + bank.what + '降级为空')
+      const dbase = await getDbase()
+      if (!dbase || typeof dbase.Database !== 'function') {
+        log('db', '原生桥没有 Dbase，' + bank.what + '降级为空')
         return null
       }
       await ensureDir(normDir())
-      const db = new sqlite3.Database()
+      const db = new dbase.Database()
       const file = bank.path()
       const openRc = await db.open(file)
       if (!okRc(openRc)) {

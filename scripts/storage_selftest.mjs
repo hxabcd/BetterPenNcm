@@ -1,16 +1,16 @@
 
 
 // 存储层离线集成自检（**不是产品代码**，只在 PC 上用 Node 跑）：node scripts/storage_selftest.mjs
-// 为什么需要它：存储层的核心结论（原生 sqlite3 通道 / kv 文档表 / 每曲一目录 / 迁移幂等）全都落在平台边界上
-// （$dataDir、只读 fs 模块、process.exec），设备不在手边时只能「用真实文件系统 + 真实 sqlite 扮演平台」来证明跑得起来。
-// 做法：把 src/ 整棵复制到临时目录，只把平台说明符（'fs' / 'process' / 'http' / 'sqlite3'）换成 shim，其余代码一字不改。
-import { exec as cpExec } from 'node:child_process'
+// 为什么需要它：存储层的核心结论（SQLite 通道 / kv 文档表 / 每曲一目录 / 迁移幂等）全都落在平台边界上
+// （$dataDir、只读文件系统、shell 命令），设备不在手边时只能「用真实文件系统 + 真实 sqlite 扮演平台」来证明跑得起来。
+// 做法：把 src/ 整棵复制到临时目录，只把原生桥注入成 globalThis.__bridge_mod（bridge.js 的 load() 优先取它），其余代码一字不改。
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
+import { makeFakeBridge } from './lib/fakebridge.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -26,189 +26,7 @@ function eq(name, got, want) {
 }
 const truthy = (n, v) => (v ? ok(n) : bad(n, 'falsy: ' + JSON.stringify(v)))
 
-const fsShim = {
-  // 平台 fs 只有这些能力：**没有写入接口**（writeFile/rename/unlink 全是 undefined），mkdir / rm 递归可用 —— 与真机实测一致
-  exists: (p) => fs.existsSync(p),
-  stat: async (p) => {
-    const st = fs.statSync(p)
-    return { size: st.size, mtimeMs: st.mtimeMs, mtime: st.mtimeMs / 1000, isDirectory: () => st.isDirectory() }
-  },
-  readdir: (p) => fs.readdirSync(p),
-  mkdir: (p) => { fs.mkdirSync(p, { recursive: true }); return true },
-  rm: (p) => { fs.rmSync(p, { recursive: true, force: true }); return true },
-  readFile: (p) => fs.readFileSync(p, 'utf8'),
-  statfs: async () => ({ free: 1e9, total: 1e11 })
-}
-
-// shell 命令统一落到临时脚本再执行：避免在「拼命令行」这一层引入与设备不同的转义语义
-let shSeq = 0
-let shDir = ''
-let execCount = 0
-const procShim = {
-  exec: (cmd, args, opts) => new Promise(function (resolve) {
-    execCount++
-    const a = args || []
-    let script
-    if (cmd === '/bin/sh' || cmd === 'sh' || cmd === '/bin/bash' || cmd === 'bash') {
-      const i = a.indexOf('-c')
-      script = i >= 0 ? a[i + 1] : a.join(' ')
-    } else {
-      script = [cmd].concat(a).join(' ')
-    }
-    const file = path.join(shDir, 'cmd' + (++shSeq) + '.sh')
-    fs.writeFileSync(file, script, 'utf8')
-    if (process.env.DSH_SELFTEST_TRACE) {
-      fs.appendFileSync(path.join(shDir, 'trace.log'), '=== ' + file + ' ===\n' + script + '\n')
-    }
-    cpExec('bash "' + file + '"', {
-      maxBuffer: 8 << 20,
-      timeout: (opts && opts.timeout) || 15000
-    }, function (err, stdout, stderr) {
-      resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: stdout || '', stderr: stderr || '' })
-    })
-  })
-}
-
-// 平台没有「连外网」这回事：日志/请求一律静默失败（与设备未起 logserver 等价）
-const httpShim = {
-  request: () => ({ on() { return this }, write() {}, end() {}, setTimeout() {}, destroy() {} }),
-  get: () => ({ on() { return this }, setTimeout() {}, destroy() {} })
-}
-
-/**
- * 原生 sqlite3 模块 shim：形状与设备上一模一样（`Database` 类 + prepare/bind/step/run/all/
- * columnNameList/finalize），底层用 node:sqlite 的同步实现。
- *
- * 重点还原两个真机实测事实：
- *   1) `step()` 返回**按列顺序的数组**，不是对象（产品代码靠 columnNameList 对齐）；
- *   2) 成功返回 0，失败返回错误信息**字符串**（不是抛异常）。
- */
-function makeSqliteShim() {
-  class Statement {
-    constructor(db, sql) {
-      this.db = db
-      this.sql = sql
-      this.params = []
-      this.st = db.raw.prepare(sql)
-    }
-    async columnNameList() {
-      try {
-        return this.st.columns().map((c) => c.name)
-      } catch (e) {
-        return []
-      }
-    }
-    async bindParameterList() {
-      return []
-    }
-    async bind(...a) {
-      this.params = a.length === 1 && Array.isArray(a[0]) ? a[0] : a
-      return 0
-    }
-    async clearBindings() {
-      this.params = []
-      return 0
-    }
-    async reset() {
-      return 0
-    }
-    _bind() {
-
-      return this.params.map((v) => (v === undefined || v === null ? null : v))
-    }
-    async step() {
-      try {
-        if (!this._rows) this._rows = this.st.all(...this._bind())
-        if (!this._i) this._i = 0
-        if (this._i >= this._rows.length) return null
-        const row = this._rows[this._i++]
-
-        return Object.values(row)
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async all() {
-      try {
-        return this.st.all(...this._bind()).map((r) => Object.values(r))
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async run() {
-      try {
-        this.st.run(...this._bind())
-        return 0
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async finalize() {
-      return 'OK'
-    }
-  }
-  class Database {
-    constructor() {
-      this.raw = null
-      this.path = ''
-    }
-    async open(p) {
-      try {
-        this.path = p
-        this.raw = new DatabaseSync(p)
-        return 0
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async exec(sql) {
-      try {
-
-        this.raw.exec(sql)
-        return 0
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async prepare(sql) {
-      try {
-        return new Statement(this, sql)
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-    async close() {
-      try {
-        if (this.raw) this.raw.close()
-        this.raw = null
-        return 'OK'
-      } catch (e) {
-        return String((e && e.message) || e)
-      }
-    }
-  }
-  return { Database }
-}
-
 async function prepareTree(sandbox) {
-  const shimDir = path.join(sandbox, '_shim')
-  await fsp.mkdir(shimDir, { recursive: true })
-  const fsUrl = pathToFileURL(path.join(shimDir, 'fs.mjs')).href
-  const procUrl = pathToFileURL(path.join(shimDir, 'process.mjs')).href
-  const httpUrl = pathToFileURL(path.join(shimDir, 'http.mjs')).href
-  const sqliteUrl = pathToFileURL(path.join(shimDir, 'sqlite3.mjs')).href
-
-  await fsp.writeFile(path.join(shimDir, 'fs.mjs'),
-    'const s = globalThis.__fsShim\nexport default s\n' +
-    ['exists', 'stat', 'readdir', 'mkdir', 'rm', 'readFile', 'statfs']
-      .map(k => 'export const ' + k + ' = (...a) => s.' + k + '(...a)').join('\n') + '\n')
-  await fsp.writeFile(path.join(shimDir, 'process.mjs'),
-    'const p = globalThis.__procShim\nexport default p\nexport const exec = (...a) => p.exec(...a)\n')
-  await fsp.writeFile(path.join(shimDir, 'http.mjs'),
-    'const s = globalThis.__httpShim\nexport default s\nexport const request = (...a) => s.request(...a)\nexport const get = (...a) => s.get(...a)\n')
-  await fsp.writeFile(path.join(shimDir, 'sqlite3.mjs'),
-    'const s = globalThis.__sqliteShim\nexport default s\nexport const Database = s.Database\n')
-
   const srcDst = path.join(sandbox, 'src')
   for (const axis of ['core', 'ui', 'services']) {
     await fsp.cp(path.join(ROOT, 'src', axis), path.join(srcDst, axis), { recursive: true })
@@ -221,41 +39,12 @@ async function prepareTree(sandbox) {
   if (!fs.existsSync(buildInfo)) await fsp.writeFile(buildInfo, "export const BUILD = 'selftest'\nexport const BUILD_TAG = 'st'\n")
 
   await fsp.writeFile(path.join(srcDst, 'package.json'), '{"type":"module"}\n')
-
-  let rewritten = 0
-  async function walk(dir) {
-    for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name)
-      if (e.isDirectory()) { await walk(p); continue }
-      if (!e.name.endsWith('.js')) continue
-      let s = await fsp.readFile(p, 'utf8')
-      const before = s
-
-      s = s.replace(/from\s+(['"])fs\1/g, "from '" + fsUrl + "'")
-      s = s.replace(/import\(\s*(['"])fs\1\s*\)/g, "import('" + fsUrl + "')")
-      s = s.replace(/from\s+(['"])process\1/g, "from '" + procUrl + "'")
-      s = s.replace(/import\(\s*(['"])process\1\s*\)/g, "import('" + procUrl + "')")
-      s = s.replace(/from\s+(['"])http\1/g, "from '" + httpUrl + "'")
-      s = s.replace(/import\(\s*(['"])http\1\s*\)/g, "import('" + httpUrl + "')")
-      s = s.replace(/from\s+(['"])sqlite3\1/g, "from '" + sqliteUrl + "'")
-      s = s.replace(/import\(\s*(['"])sqlite3\1\s*\)/g, "import('" + sqliteUrl + "')")
-      if (s !== before) { await fsp.writeFile(p, s); rewritten++ }
-    }
-  }
-  for (const axis of ['core', 'ui', 'services']) await walk(path.join(srcDst, axis))
-
-  await fsp.mkdir(path.join(srcDst, 'core', 'infra', '_shim'), { recursive: true })
-  return { srcDst, rewritten }
+  return { srcDst }
 }
 
 const sandbox = await fsp.mkdtemp(path.join(os.tmpdir(), 'bpncm-store-'))
-shDir = path.join(sandbox, '_sh')
-await fsp.mkdir(shDir, { recursive: true })
-
-globalThis.__fsShim = fsShim
-globalThis.__procShim = procShim
-globalThis.__httpShim = httpShim
-globalThis.__sqliteShim = makeSqliteShim()
+const fake = makeFakeBridge({ shDir: path.join(sandbox, '_sh') })
+globalThis.__bridge_mod = fake.mod
 
 console.log('存储层自检（沙箱 ' + sandbox + '）\n')
 
@@ -263,11 +52,12 @@ const dataDir = path.join(sandbox, 'appdata')
 await fsp.mkdir(dataDir, { recursive: true })
 globalThis.$dataDir = dataDir + '/' 
 
-const { srcDst, rewritten } = await prepareTree(sandbox)
+const { srcDst } = await prepareTree(sandbox)
 console.log('1) 环境')
-truthy('平台说明符已替换（core/ui/services 三轴）', rewritten > 0)
-
+// 假原生桥注入生效：bridge.js 的 summary() 四项全真（换注入方式后，这条接替原来的「说明符已替换」）
 const U = (n) => pathToFileURL(path.join(srcDst, n)).href
+const bs = await (await import(U('core/platform/bridge.js'))).summary()
+truthy('假原生桥已注入（Shell/Fetch/Datas/Dbase 四项就绪）', bs.shell && bs.fetch && bs.datas && bs.dbase)
 
 const paths = await import(U('core/infra/paths.js'))
 const db = await import(U('core/platform/db.js'))
@@ -288,12 +78,12 @@ truthy('paths 不再导出 configFile / stateFile 等文本文件路径', paths.
 truthy('paths 不再导出 trackMeta / trackLyrics', paths.trackMeta === undefined && paths.trackLyrics === undefined)
 
 console.log('\n3) fsutil —— 只做原生调用（不 fork）')
-const beforeFork = execCount
+const beforeFork = fake.execCount()
 truthy('ensureDir 建多级目录', await fsutil.ensureDir(path.join(dataDir, 'a/b/c')))
 truthy('mkdir 递归后目录存在', await fsutil.fileExists(path.join(dataDir, 'a/b/c')))
 truthy('removeTree 递归删除', await fsutil.removeTree(path.join(dataDir, 'a')))
 truthy('删完 exists=false', !(await fsutil.fileExists(path.join(dataDir, 'a'))))
-eq('建目录/删目录全程 0 次 fork', execCount - beforeFork, 0)
+eq('建目录/删目录全程 0 次 fork', fake.execCount() - beforeFork, 0)
 
 console.log('\n4) db —— 原生 sqlite3 通道（两个库）')
 const conn = await db.ensureDb()
@@ -320,7 +110,7 @@ truthy('open() 灌内存', (await db.open()) !== null)
 eq('内存态六张索引表', Object.keys(db.data()).sort(),
   ['album', 'artist', 'playlist', 'playlist_track', 'track', 'track_artist'])
 
-const beforeDbFork = execCount
+const beforeDbFork = fake.execCount()
 truthy('upsertSql 写入 track', (await db.exec([
   db.upsertSql('track', [
     { name: 'id', v: 7, raw: true },
@@ -338,7 +128,7 @@ truthy('upsertSql 写入 track', (await db.exec([
     { name: 'added_at', v: 0, raw: true }
   ], 'id')
 ])) !== false)
-eq('写库全程 0 次 fork', execCount - beforeDbFork, 0)
+eq('写库全程 0 次 fork', fake.execCount() - beforeDbFork, 0)
 
 truthy('kvPut 写配置', await db.kvPut(store.KEY_SETTINGS, '{"rate":1.25}'))
 eq('kvGet 读回同一份文本', await db.kvGet(store.KEY_SETTINGS), '{"rate":1.25}')

@@ -131,7 +131,7 @@
 
 // 临时能力探针页（复核用，独立 appid 构建，不随正式版发布）：
 //   1. storage.getStorageInfo 是否存在 / storage 大值写入
-//   2. fs.readdir 返回形状
+//   2. 原生桥 Datas 的 readdir 返回形状
 //   3. FLAC 直链 playFile 可播性（PC 端 range_server.py 提供 /probe.flac）
 //   4. position:absolute 的 top/left/right 组合（页面上色块，截图判读）
 //   5. v-if 切换含 slot / 不含 slot 组件（页面上色块，3 秒翻转）
@@ -143,6 +143,7 @@
 import { log, brief } from '../../core/infra/log.js'
 import { sleep } from '../../core/infra/util.js'
 import { readNames } from '../../core/platform/fsutil.js'
+import { getDatas, NO_BRIDGE } from '../../core/platform/bridge.js'
 import { getStorage, setStorage, removeStorage } from '../../core/infra/store.js'
 import { LOG_SRV } from '../../core/infra/logconfig.generated.js'
 import { startNavSelfTest, navTestPending } from './navtest.js'
@@ -204,7 +205,7 @@ export default {
       }, 3000)
       runTests(vm)
       runCssProbe(vm)
-      // 能力自检（bridge/fs/exec/http/sqlite/curl/weapi）：换机型时先看这批 `[cap]` 日志
+      // 能力自检（summary 四项 + 原生库落点 + curl/weapi/下载引擎）：换机型时先看这批 `[cap]` 日志
       runCapability()
 
       // 导航自测与本页原有流程并行：原有流程耗时较长（FLAC 播放），自测只依赖 mounted 后
@@ -367,18 +368,21 @@ async function testStorage() {
 }
 
 async function testReaddir() {
-  try {
-    /* global $dataDir */
-    const m = await import('fs')
-    const F = (m && m.default) || m
-    const arr = await F.readdir($dataDir)
-    const first = arr && arr.length ? arr[0] : null
-    log(
-      'probe',
-      'readdir len=' + (arr && arr.length) + ' firstType=' + typeof first + ' first=' + brief(first)
-    )
-  } catch (e) {
-    log('probe', 'readdir FAIL ' + (e && e.message))
+  const D = await getDatas()
+  if (!D) {
+    log('probe', 'readdir FAIL ' + NO_BRIDGE)
+  } else {
+    try {
+      /* global $dataDir */
+      const arr = await D.readdir($dataDir)
+      const first = arr && arr.length ? arr[0] : null
+      log(
+        'probe',
+        'readdir len=' + (arr && arr.length) + ' firstType=' + typeof first + ' first=' + brief(first)
+      )
+    } catch (e) {
+      log('probe', 'readdir FAIL ' + (e && e.message))
+    }
   }
   try {
     /* global $dataDir */

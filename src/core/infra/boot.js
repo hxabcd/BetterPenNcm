@@ -6,6 +6,7 @@ import { notify as themeNotify } from '../../ui/theme.js'
 import { loadPlayerSettings, loadLastState } from '../../services/player/player.js'
 import { load as loadHistory } from '../../services/player/history.js'
 import { ensureDir } from '../../core/platform/fsutil.js'
+import { summary as bridgeSummary, version as bridgeVersion } from '../platform/bridge.js'
 import { downloadsDir, cacheDir, thumbsDir } from './paths.js'
 import { open as openDb, ensureStateDb as openStateDb } from '../../core/platform/db.js'
 import { importFromFile, load as loadCookies, names as cookieNames } from './net/cookies.js'
@@ -16,9 +17,15 @@ import { log } from './log.js'
 
 let promise = null
 
-// 只建目录、不写任何数据：建目录走原生 fs.mkdir（递归、不分叉），数据一律在 SQLite。
+// 只建目录、不写任何数据：建目录走原生 Datas.mkdir（递归、不分叉），数据一律在 SQLite。
 // ⚠ 别在这里写探测数据 —— 写文本文件只能借 shell，一次就是一次 fork（真机 92~139ms）
 async function prepareStore() {
+  // 启动体检（只观测、不门控）：一行说清四个能力缺哪一类，缺 bridge 时为 warn。
+  // 原生侧自报的 curl / sqlite 落点紧跟其后（G4 判据：应指向 <slot>/libs/，不是 /usr/lib）
+  const s = await bridgeSummary()
+  log('bridge', s.line)
+  if (s.bridge) log('bridge', '就绪 ' + bridgeVersion())
+
   const a = await ensureDir(downloadsDir())
   const b = await ensureDir(cacheDir())
   const c = await ensureDir(thumbsDir())

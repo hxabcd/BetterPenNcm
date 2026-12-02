@@ -36,27 +36,31 @@
 因此 `$falcon.jsapi` 那套「点号表」方案不够用（没有文件写、没有 sqlite、下载无法落盘到指定目录），
 走 **原生扩展** 补齐（见下节）。
 
-## 二、能力适配：原生扩展 libjsapi_bpnnet.so
+## 二、能力适配：原生扩展 `bridge`（装 `glibc-x` 包）
 
-X3S 的 libfalcon 支持 `libs/<平台>/libjsapi_*.so` 扩展（官方应用同款）；`libs/arm64-cherry3566/`
-是本机平台目录。扩展由 `dynamic_load_jsapi` 加载后调用 `custom_init_jsapis()`，注册：
+宿主支持包内 `libs/libjsapi_*.so` 扩展（官方应用同款）。扩展由 `dynamic_load_jsapi` 加载后调用
+`custom_init_jsapis()`，只注册一个 C 模块 `bridge`，四个命名空间：
 
-| 裸模块 | 能力 | 本仓库 JS 侧接线 |
+| 命名空间 | 能力 | 本仓库 JS 侧接线 |
 |---|---|---|
-| `bpnnet` | fs exists/stat/readdir/readText/writeText/mkdir/rm/rename；libcurl request（**收响应头**，Cookie 会话可维护）/ download；fork + `/bin/sh -c` exec（带超时强杀） | `src/core/platform/bridge.js`；`request.js` / `log.js` / `fsutil.js` / `exec.js` 先试原生模块，import 失败才回退 |
-| `sqlite3` | `Database(open/exec/prepare/close)`、`Statement(bind/run/all/columnNameList/finalize)`，与 S7 原生模块同形状 | `src/core/platform/db.js`（接口零改动；SQL 侧有 3.21 兼容修正，见下） |
+| `Shell` | fork + `/bin/sh -c` exec（带超时强杀） | `src/core/platform/exec.js` |
+| `Fetch` | libcurl request（**收响应头**，Cookie 会话可维护）/ download | `net/request.js`、`infra/log.js` |
+| `Datas` | exists/stat/readdir/readText/mkdir/rm（原生侧另有 writeText/rename，JS 门面不透出——**没有写函数**，数据一律进 SQLite） | `platform/fsutil.js` |
+| `Dbase` | `Database(open/exec/prepare/close)`、`Statement(bind/run/all/columnNameList/finalize)`，与宿主原生 sqlite3 同形状 | `platform/db.js`（接口零改动；SQL 侧有 3.21 兼容修正，见下） |
 
-- 产物与构建：`native/`（C 源码 + `build-aarch64.sh`，zig 交叉编译 aarch64/glibc 2.29；
-  产物已入库，日常 `scripts/build.sh` 不需要 zig）。详见 [`native/README.md`](../native/README.md)。
-- 兼容性：`.so` 是 aarch64，S7 加载不了；`native/build-armhf.sh` 另外编一份 armhf 给 X5
-  （见 [`X5适配.md`](X5适配.md)）。S7 的 `import('bpnnet')` 抛错 → `bridge()` 返回 null，
-  全部走原生模块，行为与改动前一致。
+- 产物与构建：`native/`（C 源码 + `build.sh glibc-x`，zig 交叉编译 aarch64/glibc 2.28；产物已入库
+  在 `native/prebuilt/glibc-x/`，日常 `scripts/build.sh` 不需要 zig）。详见
+  [`PStore式机型适配.md`](history/PStore式机型适配.md) 与 [`native/README.md`](../native/README.md)。
+- 装机：X3S 装 **`glibc-x`** 包（`bash scripts/build_abi.sh --one glibc-x` → `build/abi/glibc-x/`）。
+  包内 `libs/` 平铺三件，curl / sqlite 随包自带（`dlopen` 命中同包库，见下述版本坑的兜底）。
+- 兼容性：`.so` 是 aarch64；同一份 JS 也跑在 S7 / X5 上，那两个机型装 `glibc-s` 包，JS 不为机型分叉。
 - **SQLite 版本差异（能力适配的隐藏坑）**：X3S 的 `/usr/lib/libsqlite3.so.0` 是 **3.21.0**
   （2017），不支持 UPSERT（`INSERT ... ON CONFLICT ... DO UPDATE`，3.24+）。真机表现：
   下载成功、`track_meta`/`track_lyric` 正常，但 `[db] 写索引库失败：near "ON": syntax error`，
   `local_index.db` 的 track/artist/album 全空，「本地下载」显示 0 首。
   已把 `db.js` 的 `upsertSql` 改成 `INSERT OR IGNORE` + `UPDATE`（等价语义、S7 兼容），
   并在 `theme_verify` 第一道钉住；`replaceRowsSql` 的 `INSERT OR REPLACE` 本来就兼容 3.21。
+  包内带的 sqlite 也是这一版，所以 SQL 侧仍不能使用 3.24+ 语法。
 - 为什么不用 `$falcon.jsapi` 的 http/storage：`http` 只够点式请求，登录/评论要保响应头
   Cookie，下载要指定落盘路径；`storage.*` 的容量与性能未验证，且现有存储模型是 SQLite
   两库（state.db / local_index.db），用原生 sqlite3 才能零改动复用 db.js 与上层全部逻辑。
@@ -126,8 +130,9 @@ S7（1020 宽）→ 4 列、X3S/X5（800 宽）→ 3 列；`cardWidthPx(cols)` �
 printf 'device = "x3s"\n' > .dictpen-dev.toml
 
 # 2) 构建（Linux 主机的系统 Node 26 会崩 aiot-cli；用便携 Node 18 或指定 DPD_NODE）
-DPD_NODE=/path/to/node18 bash scripts/build.sh
-# 产物 build/8000200708310039.<version>.amr，libs/arm64-cherry3566/ 会一起打包
+BPNCM_ABI=glibc-x DPD_NODE=/path/to/node18 bash scripts/build.sh
+# 产物 build/8000200708310039.<version>.amr，包内 libs/ 平铺三件（bridge + libcurl + libsqlite3）
+# 三个 ABI 一次出包：bash scripts/build_abi.sh --one glibc-x
 
 # 3) 装机（覆盖安装，data 保留；--fresh 才会清 data）
 bash scripts/install.sh --no-build
@@ -137,7 +142,7 @@ devctl --device x3s run -- 'echo 0 > /sys/class/backlight/backlight/bl_power; ec
 devctl --device x3s capture /tmp/x3s.png
 ```
 
-改 C 源码后重建扩展：`bash native/build-aarch64.sh`（见 `native/README.md`）。
+改 C 源码后重建扩展：`bash native/build.sh glibc-x`（见 `native/README.md`）。
 
 ## 六、2026-11-22 真机验证清单
 
@@ -184,7 +189,9 @@ devctl --device x3s capture /tmp/x3s.png
 - **音量语义**：`Master Playback Volume`(numid=3) 与系统音量 UI / `volume` 模块读数
   （`env.custom.volumeValue=28`）的映射关系**未验证**（见 §三）。应用不参与音量管理，
   待复核的只是映射本身，不影响播放功能。
-- **X5**：已按同一套原生扩展适配（armhf 产物 `libs/arm-coco/`），见 [`X5适配.md`](X5适配.md)。
+- **X5**：同一份 JS、装另一个 ABI 变体的包（`glibc-s`），见 [`X5适配.md`](X5适配.md)。
+- **本机（`glibc-x`）装包验证**：`libs/` 平铺能否被 PMS 原样保留、随机后缀规则、`dlopen` 是否命中
+  包内库——三项都还没在 X3S 真机上核对（[`PStore式机型适配.md`](history/PStore式机型适配.md) §8.0 G1/G3/G4）。
 - **抽屉 560 宽下的面板几何**：歌词折行宽与定时播放的键行改为按 `player.vue` 的 `panelW` 反推
   （`lyricTextW`、`.tm-body` 的 12px padding + 子块 100%/flex），560 上应无右侧空白列；
   这段的观感与点击命中未在真机/模拟器上回归。

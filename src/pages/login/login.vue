@@ -12,17 +12,11 @@
         <!-- ⚠ 控件区用 v-if 切换而非内联 display：实测内联 display 在这个运行时不生效
              （会渲染出 console.error 且两个面板同时显示）。 -->
         <div class="cwrap">
-          <!-- 控件一：二维码（行 div + 同色连续段 div，PenBili 在 S7 上验证过的做法）。
-               canvas 与子组件两条路在这个运行时都不通。 -->
           <div class="pane" v-if="mode === 'qr'">
-            <div class="qr-box" v-if="qrRows.length">
-              <div class="qr-row" v-for="(row, ri) in qrRows" :key="ri">
-                <div
-                  v-for="(seg, si) in row"
-                  :key="si"
-                  :class="seg.dark ? 'qr-seg qr-dark ' + seg.cls : 'qr-seg ' + seg.cls"
-                ></div>
-              </div>
+            <!-- 平台自带 <qrcode>（docs/posc-docs/app/ui/qrcode.md），只有 value/level/color 三个属性、无背景色，
+                 所以外面套一层白底框留静默区；不套的话深色面板上扫不出来。 -->
+            <div class="qr-frame" v-if="qrUrl">
+              <qrcode class="qr-code" :value="qrUrl" level="Q" color="#000000" />
             </div>
             <div class="qph" v-else>
               <text class="qphtx">{{ qrHint }}</text>
@@ -70,7 +64,6 @@
  * 实测明文 unikey / client-login 可用（801），真机 803 未验。验证码是实测能自助走通的登录方式，
  * 密码登录作为兜底（有云盾，成功率较低）。
  */
-import QRCode from '../../vendor/qrcode.js'
 import PageShell from '../../components/PageShell.vue'
 import { accentMixin } from '../../ui/mixins/accent.js'
 import { TOK } from '../../ui/tokens.js'
@@ -91,8 +84,6 @@ import { pageFrameMixin } from '../../ui/mixins/frame.js'
 
 const POLL_MS = 2000
 const MAX_POLLS = 90 // 3 分钟不扫就停
-const QUIET = 4 // 静默区模块数，二维码标准要求 ≥4 手机才扫得稳
-const CELL = 5 // 单元格边长 px。41 模块 × 5px = 205px
 
 /* 运行时会把页面挂两遍（实测每次进登录页取到两个 unikey），
    只让最后挂载的那个实例干活，避免两个码互相打架 */
@@ -108,7 +99,7 @@ export default {
 
       status: '二维码登录',
       unikey: '',
-      qrRows: [],
+      qrUrl: '',
       phone: '',
       code: '', // 验证码 或 密码（按 mode 语义不同，切换模式时清空）
       smsSent: false,
@@ -156,7 +147,9 @@ export default {
     },
 
     qrHint() {
-      return this.state === 'ok' ? '已登录' : '二维码生成中...'
+      if (this.state === 'ok') return '已登录'
+      if (this.state === 'error') return '二维码获取失败'
+      return '二维码生成中...'
     },
 
     whoText() {
@@ -229,60 +222,6 @@ export default {
       }
     },
 
-    buildQr(url) {
-      const C = QRCode.CorrectLevel || { L: 1, M: 0, Q: 3, H: 2 }
-      const t = QRCode.getTypeNumber(url, C.L)
-      const model = new QRCode.QRCodeModel(t, C.L)
-      model.addData(url)
-      model.make()
-      const n = model.getModuleCount()
-      const total = n + QUIET * 2
-
-      const rows = []
-      const push = function (segs, dark, len) {
-        const prev = segs[segs.length - 1]
-        if (prev && prev.dark === dark) {
-          prev.len += len
-          prev.cls = 'qr-l-' + prev.len
-          return
-        }
-        segs.push({ dark: dark, len: len, cls: 'qr-l-' + len })
-      }
-
-      for (let i = 0; i < QUIET; i++) {
-        const top = []
-        push(top, false, total)
-        rows.push(top)
-      }
-
-      for (let y = 0; y < n; y++) {
-        const segs = []
-        push(segs, false, QUIET)
-        let x = 0
-        while (x < n) {
-          const dark = !!model.isDark(y, x)
-          let len = 1
-          while (x + len < n && !!model.isDark(y, x + len) === dark) len++
-          push(segs, dark, len)
-          x += len
-        }
-        push(segs, false, QUIET)
-        rows.push(segs)
-      }
-
-      for (let i = 0; i < QUIET; i++) {
-        const bottom = []
-        push(bottom, false, total)
-        rows.push(bottom)
-      }
-
-      let segs = 0
-      for (let i = 0; i < rows.length; i++) segs += rows[i].length
-      this.qrRows = rows
-      log('qr', 'v' + t + ' ' + n + 'x' + n + ' 行=' + rows.length + ' 段=' + segs + ' 边长=' + total * CELL + 'px')
-      return true
-    },
-
     notifyDone() {
       /* global $falcon */
       try {
@@ -310,7 +249,7 @@ export default {
       this.polls = 0
       this.state = 'init'
       this.status = '二维码登录'
-      this.qrRows = []
+      this.qrUrl = ''
       let r = null
       try {
         r = await createQr()
@@ -323,11 +262,7 @@ export default {
       }
       if (this._dead) return
       this.unikey = r.unikey
-      try {
-        this.buildQr(r.url)
-      } catch (e) {
-        log('qr', '生成二维码矩阵失败: ' + (e && e.message))
-      }
+      this.qrUrl = r.url
       this.state = 'qr'
       this.status = '等待扫码...'
       this.startTimer()
@@ -531,23 +466,18 @@ export default {
   align-items: center;
   justify-content: center;
 }
-.qr-box {
-  flex-direction: column;
+.qr-frame {
+  width: 205px;
+  height: 205px;
   align-items: center;
   justify-content: center;
   background-color: @text;
   border-radius: 6px;
   overflow: hidden;
 }
-.qr-row {
-  height: 5px;
-  flex-direction: row;
-}
-.qr-seg {
-  height: 5px;
-}
-.qr-dark {
-  background-color: #000000; /* 二维码墨色：故意保留字面量（不随主题） */
+.qr-code {
+  width: 189px;
+  height: 189px;
 }
 .qph {
   width: 205px;
@@ -561,15 +491,6 @@ export default {
   font-size: 16px;
   color: @text-2;
 }
-
-/* 同色连续段宽度：qr-l-N = N 个单元格。LESS 循环生成，笔上不能用内联样式以外的方式算宽度 */
-.gen-len(@n) when (@n > 0) {
-  .qr-l-@{n} {
-    width: (@n * 5px);
-  }
-  .gen-len(@n - 1);
-}
-.gen-len(41);
 
 .pinfo {
   flex: 1;

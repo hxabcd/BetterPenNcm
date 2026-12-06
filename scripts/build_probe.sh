@@ -7,6 +7,8 @@
 #
 # 用法: bash scripts/build_probe.sh [--force]
 #   PROBE_APPID=<appid>  覆盖探针 appid（默认 8002026100500004）
+#   PROBE_PAGE=<页面>    探针入口页（默认 pages/probe/probe.vue；验证某个具体页面时直接指过去，
+#                        省得在被测页面里加临时调试代码）
 #   BPNCM_LOG_SRV=auto   透传给 gen-buildinfo.py
 #   装机: bash scripts/install.sh --appid <探针appid> --no-build
 set -e
@@ -40,10 +42,15 @@ done
 PROBE_APPID="${PROBE_APPID:-8002026100500004}"
 case "$PROBE_APPID" in ''|*[!0-9]*) die "探针 appid 必须是纯数字（收到 '$PROBE_APPID'）" ;; esac
 
+PROBE_PAGE="${PROBE_PAGE:-pages/probe/probe.vue}"
+case "$PROBE_PAGE" in *.vue) ;; *) die "PROBE_PAGE 必须是一个 .vue 路径（收到 '$PROBE_PAGE'）" ;; esac
+[ -f "$PROJ/src/$PROBE_PAGE" ] || die "PROBE_PAGE 指向的页面不存在：src/$PROBE_PAGE"
+
 WS="$(dpd_find_workspace "$PROJ")" || die "找不到工作区根（向上没有 tools/dictpen-dev）"
 PY="$(dpd_python)" || die "需要 Python 3.11+（配置是 TOML，用内建 tomllib 解析）"
 export PYTHONIOENCODING="${PYTHONIOENCODING:-utf-8}"
 export PROBE_APPID
+export PROBE_PAGE
 export DPD_PROBE_FORCE="$FORCE"
 
 exec "$PY" - "$(dpd_winpath_py "$PROJ")" "$(dpd_winpath_py "$WS")" <<'PYEOF'
@@ -59,6 +66,7 @@ sys.path.insert(0, str(ws / "tools" / "dictpen-dev"))
 from dpd import builder, lock, config  # noqa: E402
 
 probe_appid = os.environ["PROBE_APPID"]
+probe_page = os.environ["PROBE_PAGE"]
 force = os.environ.get("DPD_PROBE_FORCE") == "1"
 
 pkg = proj / "package.json"
@@ -86,11 +94,11 @@ try:
                        encoding="utf-8")
 
         pages = json.loads(app_json.read_text(encoding="utf-8"))
-        pages["pages"]["index"] = "pages/probe/probe.vue"
-        pages["pages"]["probe"] = "pages/probe/probe.vue"
+        pages["pages"]["index"] = probe_page
+        pages["pages"]["probe"] = probe_page
         app_json.write_text(json.dumps(pages, ensure_ascii=False, indent=2),
                             encoding="utf-8")
-        print(f"    探针 appid: {probe_appid}（入口 = pages/probe）", file=sys.stderr)
+        print(f"    探针 appid: {probe_appid}（入口 = {probe_page}）", file=sys.stderr)
 
         print("==> 构建（复用 builder）", file=sys.stderr)
         # lock_held=True：本进程已持锁，再 acquire 会把自己挡住。

@@ -4,9 +4,10 @@
  * - Fixed dataset of 'QRCode for Javascript library' for support full-spec.
  * - this library has no dependencies.
  *
- * 【本项目改动】仅末尾新增三个具名导出（QRCodeModel / QRErrorCorrectLevel / getTypeNumber），
- * 供 components/qrcode.vue 自己用 falcon 的 canvas API 绘制（原 Drawing 类依赖 DOM canvas 的
- * width/height 与 0.5 描边抗锯齿技巧，在词典笔运行时上不可靠）。除末尾一行外与上游一致。
+ * 【本项目改动】仅末尾新增三个具名导出（QRCodeModel / QRErrorCorrectLevel / getTypeNumber）。
+ * 上游的 Drawing 类会去改 canvas 元素的 width/height 属性、并靠 0.5 描边做抗锯齿；这两招在词典笔运行时上
+ * 未经核实，所以要自己画矩阵时只用上面三个导出，别用 Drawing。
+ * 登录页已改用平台 <qrcode> 组件（docs/posc-docs/app/ui/qrcode.md），本文件当前无人引用，留作退路。
  * 上游来源：falcon-ui/src/packages/qr-code/qrcode.js（随 refs/doge-reader 提供）。
  *
  * @author davidshimjs

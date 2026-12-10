@@ -6,16 +6,22 @@
 //             成功 {result:"<body>"}、失败 {error:3,result:{errorMessage}}、无状态码/无响应头、
 //             超时不回调须自计时）。Cookie 走 net/cookies.js 的 jar（jsapi.http 无 cookie 引擎，
 //             与真机 Fetch 同构，发前注入/收后吸收的逻辑全部保留）。
-//   Datas   → 内存盘（进程内 Map）。模拟器没有 JS 可用的文件读写，持久化交给上层
-//             （kv 在 Dbase 夹具里落 storage）；本会话内 stat/readdir/readText/mkdir/rm 全可用。
+//   Datas   → 内存盘（进程内 Map）。模拟器没有 JS 可用的文件读写；
+//             本会话内 stat/readdir/readText/mkdir/rm 全可用，重启即清空。
 //   Shell   → 无（模拟器没有 fork/exec）。execOk() = false，curl/du/ffmpeg 探测一律不可用，
 //             下载引擎自动落 fetch-builtin 回退通道（jsapi.http 无 download，返回错误）。
-//   Dbase   → kv 表用 storage.jsapi（$falcon.jsapi.storage，模拟器实测可用）持久化；
-//             索引库表给空集（页面按「没有本地库」降级，列表来自在线接口）。
-// 非目标：SQLite 语义、curl 续传/Range、du/ffmpeg、音频播放（模拟器没有 soundPlayer）、输入法。
-// 这些只能上真机验（AGENTS.md「调试与设备操作」）。
+//   Dbase   → 内存版 SQLite 子集：九张表（索引四张 + 关联两张 + kv + 每曲元数据/歌词）
+//             全部可读写，db.js 发来的语句形状按需解析；**只在本会话内存里**（模拟器的
+//             jsapi.storage 不工作，见下方 Dbase 段），重启即清空。
+// 非目标：SQLite 事务/WAL/索引/类型亲和、curl 续传/Range、du/ffmpeg、音频播放
+// （模拟器没有 soundPlayer）、输入法。这些只能上真机验（AGENTS.md「调试与设备操作」）。
 //
 // 调试形态声明：docs/调试与设备操作.md「模拟器调试构建」。
+//
+// sqlmock 也是 api-mock 里的一个文件（虚拟模块名就是文件名），所以这里按裸模块名引它；
+// 两个文件只在 --mock 构建里存在。
+
+import { Database as SqlDatabase } from 'sqlmock'
 
 // ---------- Fetch：把 jsapi.http.request（回调式）接进原生任务协议 ----------
 
@@ -240,110 +246,32 @@ const Shell = {
   }
 }
 
-// ---------- Dbase：kv 用 jsapi.storage 持久化；SQL 面给最小实现 ----------
+// ---------- Dbase：内存版 SQLite 子集（引擎在 api-mock/sqlmock.js） ----------
+//
+// 表结构与语句解析都在 sqlmock.js（独立虚拟模块，可单独自检）；这里只按 db.js 期望的形状包一层：
+// open/exec 可 await，prepare 同步。
+//
+// 持久化做不到：模拟器的 jsapi.storage 不工作（实测 setStorage 后 getStorage 回
+// {"error":3,"errorMessage":"get storage failed!"}），所以整库只在本会话内存里——
+// 重启模拟器等于清空状态库与索引库（settings/登录态/歌单都要重新来）。真机不受影响。
 
-// kv 走 storage（实测可写可读）；其余 SQL 一律回空集。db.js 的 kvGet/kvPut 是
-// `SELECT v FROM kv WHERE k = ?` / INSERT OR REPLACE —— 用存储键前缀模拟这张表
-const KV_KEY = 'bpncm_sim_kv'
-
-function kvLoad() {
-  try {
-    const st = ($falcon && $falcon.jsapi && $falcon.jsapi.storage) || null
-    if (!st || typeof st.getStorage !== 'function') return {}
-    const raw = st.getStorage(KV_KEY)
-    if (!raw) return {}
-    const v = typeof raw === 'string' ? JSON.parse(raw) : raw
-    // getStorage 回 {key: value} 壳或裸值，两种形态都兼容
-    if (v && typeof v === 'object' && KV_KEY in v) return JSON.parse(v[KV_KEY]) || {}
-    if (typeof v === 'string') return JSON.parse(v) || {}
-    return {}
-  } catch (e) {
-    return {}
-  }
+function SimDatabase() {
+  this._db = new SqlDatabase()
 }
-
-function kvSave(map) {
-  try {
-    const st = ($falcon && $falcon.jsapi && $falcon.jsapi.storage) || null
-    if (!st || typeof st.setStorage !== 'function') return
-    st.setStorage(KV_KEY, JSON.stringify(map))
-  } catch (e) {}
-}
-
-let kvCache = null
-
-function kvMap() {
-  if (!kvCache) kvCache = kvLoad()
-  return kvCache
-}
-
-// 最小 SQL 匹配：只认 db.js 实际发给 kv 表的两条；其余 SELECT 回空、写回成功
-function runSql(sql, params) {
-  const s = String(sql || '')
-  const mSel = s.match(/^SELECT v FROM kv WHERE k = \?;?$/)
-  if (mSel) {
-    const k = params && params.length ? String(params[0]) : ''
-    const v = kvMap()[k]
-    return v === undefined ? [] : [[v]]
-  }
-  const mIns = s.match(/^INSERT OR REPLACE INTO kv \(k, v, t\) VALUES \(\?, \?, \?\);?$/)
-  if (mIns) {
-    const map = kvMap()
-    map[String(params[0])] = String(params[1])
-    kvSave(map)
-    return 0
-  }
-  const mDel = s.match(/^DELETE FROM kv WHERE k = \?;?$/)
-  if (mDel) {
-    const map = kvMap()
-    delete map[String(params[0])]
-    kvSave(map)
-    return 0
-  }
-  return null
-}
-
-function SimStatement(sql) {
-  this._sql = sql
-  this._params = null
-  this._rows = null
-}
-
-SimStatement.prototype.bind = function (args) {
-  this._params = args
-  return 0
-}
-SimStatement.prototype.run = function () {
-  const r = runSql(this._sql, this._params)
-  return r === null ? 0 : r
-}
-SimStatement.prototype.all = function () {
-  const r = runSql(this._sql, this._params)
-  if (r === null) return []
-  return r
-}
-SimStatement.prototype.step = function () {
-  if (this._rows === null) this._rows = this.all()
-  return this._rows.shift() || null
-}
-SimStatement.prototype.columnNameList = function () {
-  return ['v']
-}
-SimStatement.prototype.finalize = function () {
-  return 'OK'
-}
-
-function SimDatabase() {}
 
 SimDatabase.prototype.open = function () {
+  return this._db.open()
+}
+
+SimDatabase.prototype.exec = function (text) {
+  this._db.exec(text)
   return 0
 }
-SimDatabase.prototype.exec = function () {
-  return 0
-}
+
 SimDatabase.prototype.prepare = function (sql) {
-  return new SimStatement(sql)
+  return this._db.prepare(sql)
 }
+
 SimDatabase.prototype.close = function () {
   return 'OK'
 }
@@ -365,6 +293,6 @@ export const cancelAll = function () {
   for (let i = 0; i < keys.length; i++) delete tasks[keys[i]]
 }
 export const version = function () {
-  return 'sim-mock(无原生桥；Fetch=jsapi.http Datas=内存盘 Dbase=storage kv)'
+  return 'sim-mock(无原生桥；Fetch=jsapi.http Datas=内存盘 Dbase=内存 SQL 子集)'
 }
 export { Fetch, Datas, Shell, Dbase }

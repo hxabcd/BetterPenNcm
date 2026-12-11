@@ -28,6 +28,7 @@ import { downloadOne } from './dl-song.js'
 import { notifyFileChanged } from './dl-hooks.js'
 import { pendingAdd, pendingDrop, pendingClear } from './dl-pending.js'
 import { metaReady, metaSatisfies, metaNeedsRetry, repairMeta } from './dl-meta.js'
+import { spaceCheck, spaceText } from './dl-text.js'
 import { st } from './dl-state.js'
 import { getStorage, KEY_DL_PENDING } from '../../core/infra/store.js'
 import { isOffline } from '../../core/infra/net/status.js'
@@ -40,7 +41,7 @@ export { cancelDownload } from './scheduler.js'
 export { dlState, onDl, offDl, dlTasks, ackFinished, cancelTask } from './tasks.js'
 export { setFileChangedHook } from './dl-hooks.js'
 export {
-  estimateBytes, touchPlayCache, dlText, startText, resultText, spaceCheck, dlSig
+  estimateBytes, touchPlayCache, dlText, startText, resultText, spaceCheck, spaceText, dlSig
 } from './dl-text.js'
 export { stopForExit, resetExit } from './dl-pending.js'
 export { reconcileDownloads } from './dl-reconcile.js'
@@ -110,8 +111,9 @@ export const dlApi = {
 }
 /* 用户下载（播放器页「下载」键 / 列表多选下载 / 本地歌单「下载全部」/ 同步）：
  *   - 已达标缓存 → 跳过（skipped）；档位低于当前「下载档」→ 重下替换（升质；先下 .part 再 mv 顶替，失败不破坏旧文件）
+ *   - 空间不够整批 → 拒绝（不发出一首下载），error 是给用户看的句子，space 带估算与可用空间
  *   - 其余入 batch 队列（FIFO、不淘汰；单并发，播放通道优先）
- * 逐首 resolve 后汇总，**永远 resolve 不抛**（页面 toast 才有落点）。返回 {total, ok, failed, skipped, cancelled, error, results}。
+ * 逐首 resolve 后汇总，**永远 resolve 不抛**（页面 toast 才有落点）。返回 {total, ok, failed, skipped, cancelled, error, space?, results}。
  * opts.origin：'manual'（默认，完成后写 user 归属）| 'playlist'（本地歌单「下载全部」/ 同步 → playlist 归属；
  *   跳过已存在文件时只给**没有标记**的补 user。归属只影响本地下载页的分类，不改变文件行为） */
 export async function downloadSongs(songs, opts) {
@@ -121,12 +123,16 @@ export async function downloadSongs(songs, opts) {
   for (let i = 0; i < src.length; i++) {
     if (src[i] && src[i].id) batch.push(src[i])
   }
+  let refused = false
   try {
-    return await downloadSongsInner(songs, opts)
+    const r = await downloadSongsInner(songs, opts)
+    refused = !!(r && r.space && r.space.tight)
+    return r
   } finally {
     st.activeBatches--
 
-    if (!st.exiting) await pendingDrop(batch)
+    // 空间不足被拒的这一批等于没开始：别把待续传快照里的它们摘掉（腾出空间后下次启动还能续）
+    if (!st.exiting && !refused) await pendingDrop(batch)
   }
 }
 
@@ -141,9 +147,9 @@ async function downloadSongsInner(songs, opts) {
   if (!list.length) return res
   const qk = currentQuality('down')
 
-  // 先记「待续传快照」：退出/被强杀后，下次启动据此接续（已下完的会自动跳过）
-  await pendingAdd(list, qk, mode)
-  const jobs = []
+  // 1) 判重：分出「真要下的」（todo）。跳过判定先跑完，空间预检只算 todo ——
+  // 整库选一遍时把已在本地的也算进去，几千首会永远判「空间不足」
+  const todo = []
   for (let i = 0; i < list.length; i++) {
     const song = list[i]
 
@@ -173,9 +179,35 @@ async function downloadSongsInner(songs, opts) {
       }
       if (force) log('dl', '元数据证据不足，重下一次 ' + song.id)
     }
-    log('dl', '下载入队 ' + song.id + ' ' + (song.name || '') +
-      (hit ? '（升质重下 → ' + qk + '）' : ''))
-    jobs.push({ song: song, p: sched.enqueueBatch(song, qk) })
+    todo.push({ song: song, upgrade: !!hit })
+  }
+  const todoSongs = []
+  for (let i = 0; i < todo.length; i++) todoSongs.push(todo[i].song)
+
+  // 2) 空间门槛：放不下就整批拒绝，一首都不发（下一半再撞满更难收场，用户也分不清哪些成了）
+  let refused = false
+  if (todo.length) {
+    const sp = await spaceCheck(todoSongs, qk)
+    if (sp.tight) {
+      refused = true
+      res.error = spaceText(sp)
+      res.space = sp
+      log('dl', '空间不足，未入队 ' + todo.length + ' 首：' + res.error)
+    }
+  }
+
+  const jobs = []
+  if (!refused) {
+    // 3) 先记「待续传快照」：退出/被强杀后，下次启动据此接续（已下完的会自动跳过）
+    await pendingAdd(todoSongs, qk, mode)
+
+    // 4) 入队（FIFO、不淘汰；单并发，播放通道优先）
+    for (let i = 0; i < todo.length; i++) {
+      const it = todo[i]
+      log('dl', '下载入队 ' + it.song.id + ' ' + (it.song.name || '') +
+        (it.upgrade ? '（升质重下 → ' + qk + '）' : ''))
+      jobs.push({ song: it.song, p: sched.enqueueBatch(it.song, qk) })
+    }
   }
   for (let i = 0; i < jobs.length; i++) {
     let r = await jobs[i].p

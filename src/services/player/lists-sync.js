@@ -179,6 +179,8 @@ export async function syncList(pid, localIds) {
       songs.push(rec.meta[k] ? metaToSong(aIds[i], rec.meta[k]) : metaToSong(aIds[i], null))
     }
     dl = await downloadSongs(songs, { origin: 'playlist' })
+    // 空间不足被整批拒绝：这一批没开始，别把远端快照当「已同步」接受 —— A 仍是 A，腾出空间再同步
+    if (dl.space && dl.space.tight) return { ok: false, error: dl.error, space: dl.space }
     const results = dl.results || []
     for (let i = 0; i < results.length; i++) {
       if (results[i].status === 'ok' || results[i].status === 'skipped') okSet[String(results[i].id)] = 1
@@ -232,6 +234,8 @@ export async function downloadAll(pid, onProgress) {
     const songs = await fetchPlaylistAllSongs(id, onProgress)
     if (!songs.length) return { ok: true, total: 0, downloaded: 0, skipped: 0, failed: 0 }
     const dl = await downloadSongs(songs, { origin: rec ? 'playlist' : 'manual' })
+    // 空间不足被整批拒绝：一首都没下，歌单索引状态保持原样（下次再试）
+    if (dl.space && dl.space.tight) return { ok: false, error: dl.error, space: dl.space }
     if (rec) {
       const remote = rec.remoteIds || []
       const results = dl.results || []

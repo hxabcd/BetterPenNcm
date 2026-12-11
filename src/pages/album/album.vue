@@ -63,8 +63,8 @@ import { toPlaylist, playNext, playNextText } from '../../services/player/acts.j
 import { localAlbumView } from '../../services/player/localmeta.js'
 import { isOffline } from '../../core/infra/net/status.js'
 import { ensureCover, coverKey, BIG_COVER } from '../../services/cover/cover.js'
-import { fmtDate, fmtSize, clipText } from '../../core/infra/format.js'
-import { downloadSongs, dlText, startText, resultText, spaceCheck, dlSig, dlApi } from '../../services/player/download.js'
+import { fmtDate, clipText } from '../../core/infra/format.js'
+import { downloadSongs, dlText, startText, resultText, dlSig, dlApi } from '../../services/player/download.js'
 import { bindDl } from '../../ui/mixins/dlsub.js'
 import { selPicked } from '../../ui/dlselect.js'
 import { log } from '../../core/infra/log.js'
@@ -99,7 +99,6 @@ export default {
       localOnly: false, // 从本地下载-专辑进入：在线也强制本地视图
       hint: '加载中...',
 
-      estText: '', // 估算体积文案（仅 isArmed('dl') 时被读）
       dl: null, // 下载活动快照（bindDl 订阅，签名判重后赋值）
       // subscribed：true/false；null = 不知道（未登录 / 离线 / 状态接口失败），按未收藏显示
       subscribed: null,
@@ -135,10 +134,6 @@ export default {
       const t = dlText(this.dl)
       if (t) return t
       if (this.multi) {
-        if (this.isArmed('dl')) {
-
-          return '空间可能不足（需约 ' + this.estText + '）· ' + this.armRailText('下载', this.selIds.length)
-        }
         return this.multiBarSub 
       }
 
@@ -155,7 +150,7 @@ export default {
           railBack(ICON.stop),
           railBtn('next', ICON.listplus),
           railBtn('topl', ICON.plplus),
-          railBtn('dl', ICON.download, false, '', this.isArmed('dl')),
+          railBtn('dl', ICON.download, false, '', false),
         ]
       }
       if (this.offline) return [railBack()]
@@ -282,8 +277,8 @@ export default {
       log('album', '进入多选 ' + this.album.name + ' 共 ' + this.songs.length + ' 首')
     },
     /**
-     * 「下载」键：选中 →（空间预检：不足时两次点按确认）→ downloadSongs（用户下载通道，
-     * 按设置里的下载音质）→ 退出多选 + toast；完成时再 toast 汇总（判 _dead）。
+     * 「下载」键：选中 → downloadSongs（用户下载通道，按设置里的下载音质；空间门槛在引擎里判，
+     * 放不下会带着「空间不足」的结果回来）→ 退出多选 + toast；完成时再 toast 汇总（判 _dead）。
      */
     async doDownload() {
       if (!this.selIds.length) {
@@ -292,19 +287,6 @@ export default {
       }
       const picked = selPicked(this.selIds, this.songs)
       if (!picked.length) return
-      if (!this.isArmed('dl')) {
-        this.showToast('检查空间...')
-        const sp = await spaceCheck(picked)
-        if (this._dead) return
-        if (sp.tight) {
-          // 空间可能不足：第一次点按只进入待确认（顶栏常显提示 + 按钮变实心红）。
-          // 3 秒自动复位由 armMixin 管
-          this.arm('dl')
-          this.estText = fmtSize(sp.est)
-          log('album', '空间预检不足：需约 ' + fmtSize(sp.est) + ' / 可用 ' + fmtSize(sp.free))
-          return
-        }
-      }
       this.disarm()
       const n = picked.length
       this.exitMulti()

@@ -145,3 +145,8 @@ export async function freeBytes() {
     return 0
   }
 }
+
+// 系统预留：盘再紧也留这一块给系统（日志、临时文件、崩溃 core）。真机 /userdisk 通常只有
+// 1.2~1.3GB 可用，留 100MB 约占 8%；占满会连带系统服务一起坏，比「少下一首歌」严重得多。
+// 下载（拒绝）与播放缓存（滚动）都按这条线判断，别在别处另写一个数
+export const SPACE_RESERVE_BYTES = 100 * 1048576

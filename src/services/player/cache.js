@@ -16,7 +16,7 @@ export { musicDir, playCacheDir,
 
 export { touchPlayMeta } from './cache-touch.js'
 
-export { listSongs, listPlayCache, stats, freeBytes } from './cache-scan.js'
+export { listSongs, listPlayCache, stats, freeBytes, SPACE_RESERVE_BYTES } from './cache-scan.js'
 
 export { clearSongs, clearPlayCache, clearCoverCache } from './cache-clean.js'
 

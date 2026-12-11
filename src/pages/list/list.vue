@@ -205,7 +205,6 @@ export default {
       plRole: "", 
       subscribed: false, 
       indexed: false, 
-      estText: "", 
       dl: null, 
       loadingAll: false, 
     };
@@ -302,10 +301,6 @@ export default {
         if (this.isArmed("del")) {
           return this.armRailText(this.kind === "history" ? "从历史移除" : "移除", this.selIds.length);
         }
-        if (this.isArmed("dl")) {
-
-          return "空间可能不足（需约 " + this.estText + "）· " + this.armRailText("下载", this.selIds.length);
-        }
         const dt = dlText(this.dl);
         if (dt) return dt;
         if (!this.multi) return this.sub;
@@ -332,7 +327,7 @@ export default {
             return [
               stop,
               railBtn("mmore", ICON.more, this.panel === "mmore"),
-              railBtn("dl", ICON.download, false, "", this.isArmed("dl")),
+              railBtn("dl", ICON.download, false, "", false),
               railBtn("del", ICON.trash, false, "", this.isArmed("del")),
             ];
           }
@@ -340,7 +335,7 @@ export default {
             stop,
             railBtn("next", ICON.listplus),
             railBtn("topl", ICON.plplus),
-            railBtn("dl", ICON.download, false, "", this.isArmed("dl")),
+            railBtn("dl", ICON.download, false, "", false),
           ];
         }
         const out = [railBack()];

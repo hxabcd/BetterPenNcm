@@ -72,7 +72,7 @@ import { ensureCover, coverKey, BIG_COVER } from '../../services/cover/cover.js'
 import { aliasSuffix, fmtDur, fmtDate, isVipFee } from '../../core/infra/format.js'
 import { railBack, railBtn, ICON } from '../../ui/rail.js'
 import { player } from '../../services/player/player.js'
-import { downloadSongs } from '../../services/player/download.js'
+import { downloadSongs, spaceText } from '../../services/player/download.js'
 import { toPlaylist, playNext, playNextText } from '../../services/player/acts.js'
 import { log } from '../../core/infra/log.js'
 import { accentMixin } from '../../ui/mixins/accent.js'
@@ -319,7 +319,8 @@ export default {
       this.busy = false
       if (this._dead) return
       this.hideToast()
-      if (r.cancelled) this.showToast('下载已停止')
+      if (r.space && r.space.tight) this.showToast(spaceText(r.space))
+      else if (r.cancelled) this.showToast('下载已停止')
       else if (r.ok > 0) this.showToast('已下载：' + (s.name || ''))
       else if (r.skipped > 0 && !r.failed) this.showToast('本地已下载')
       else if (r.failed > 0) this.showToast('下载失败：' + (r.error || '未知错误'))

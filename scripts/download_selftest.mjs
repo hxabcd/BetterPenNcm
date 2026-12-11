@@ -31,7 +31,20 @@ async function prepareTree(sandbox) {
 }
 
 const sandbox = await fsp.mkdtemp(path.join(os.tmpdir(), 'bpncm-dl-'))
-globalThis.__bridge_mod = makeFakeBridge({ shDir: path.join(sandbox, '_sh') }).mod
+const fake = makeFakeBridge({ shDir: path.join(sandbox, '_sh') })
+globalThis.__bridge_mod = fake.mod
+
+// 空间门槛要控制「剩余空间」：给每条 shell 命令前置一个假 df（shell 函数，不留文件、不用 exec 位）。
+// 剩余 KB 从环境变量读，每条命令现取 —— 产品代码只认 `df -k /userdisk | tail -1 | awk '{print $4}'`。
+// 不设 BPNCM_FAKE_DF_KB 时为 0 = 读不到空间（前面的用例照旧「不做判断」）
+const SHELL_PREFIX = 'df() { echo "Filesystem 1K-blocks Used Available Use% Mounted on"; ' +
+  'echo "/dev/root 3500000 2000000 ${BPNCM_FAKE_DF_KB:-0} 40% /userdisk"; }\n'
+{
+  const rawExec = fake.mod.Shell.exec
+  fake.mod.Shell.exec = function (cmd, timeoutMs, maxBuffer) {
+    return rawExec(SHELL_PREFIX + cmd, timeoutMs, maxBuffer)
+  }
+}
 
 const dataDir = path.join(sandbox, 'appdata')
 await fsp.mkdir(path.join(dataDir, 'downloads'), { recursive: true })
@@ -181,6 +194,67 @@ await download.stopForExit()
 truthy('stopForExit 置退出标志', fetcher.isStopping() === true)
 download.resetExit()
 truthy('closeApp 失败时可复位', fetcher.isStopping() === false)
+
+console.log('\n5) 空间门槛：放不下就整批拒绝，快照与队列都不动')
+if (!(await exec.has('df'))) {
+  console.log('  - 当前环境的 df 不可用（exec 通道缺失），跳过空间门槛断言')
+} else {
+  const calls = []
+  scheduler.setDownloaderForTest(async function (song) {
+    calls.push(String(song.id))
+    return { ok: true, path: paths.trackFile(song.id, 'mp3', 'download'), size: 40000 }
+  })
+  const songOk = { id: 30, name: '空间够', artist: '', durationMs: 240000, cover: '' }
+  const songNo = { id: 31, name: '空间不够', artist: '', durationMs: 240000, cover: '' }
+  const fakeFreeKb = function (kb) { process.env.BPNCM_FAKE_DF_KB = String(kb) }
+
+  fakeFreeKb(1000000) // 约 976MB 可用
+  const sp1 = await download.spaceCheck([songOk])
+  eq('可用空间 = df 可用 − 系统预留', sp1.usable,
+    1000000 * 1024 - cache.SPACE_RESERVE_BYTES)
+  eq('放得下时不判紧', sp1.tight, false)
+  const rOk = await download.downloadSongs([songOk])
+  eq('空间充足时照常下发', calls, ['30'])
+  eq('空间充足时下载成功', rOk && rOk.ok, 1)
+
+  fakeFreeKb(60000) // 58.6MB 可用，低于 100MB 预留 → 可下载空间为 0
+  const rNo = await download.downloadSongs([songNo])
+  eq('空间不足时一首都不下发', calls, ['30'])
+  eq('结果带空间不足标记', !!(rNo && rNo.space && rNo.space.tight), true)
+  eq('拒绝时 ok 为 0', rNo && rNo.ok, 0)
+  truthy('提示句写明需求与可用', /空间不足：需约 .+，可用 .+/.test(String(rNo && rNo.error)))
+  eq('被拒的批次不进待续传快照', await store.getStorage(store.KEY_DL_PENDING), null)
+
+  // 续传同样被拒：待续传快照必须原样留着（腾出空间后下次启动还能续）
+  await store.setStorage(store.KEY_DL_PENDING,
+    JSON.stringify([{ id: 32, name: '待续传', q: 'exhigh', origin: 'manual', at: 1 }]))
+  const rResume = await download.downloadSongs(
+    [{ id: 32, name: '待续传', artist: '', durationMs: 240000, cover: '' }])
+  eq('续传同样被拒', !!(rResume && rResume.space && rResume.space.tight), true)
+  const left = JSON.parse((await store.getStorage(store.KEY_DL_PENDING)) || 'null')
+  eq('续传被拒后快照保留', left && left.length, 1)
+}
+
+console.log('\n6) 缓存空间底线：盘快满时按最久没播的滚，正在放的不动')
+{
+  const cacheRoot = paths.cacheDir()
+  const mkCache = function (id, playedAt) {
+    const dir = path.join(cacheRoot, String(id))
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'track.mp3'), Buffer.alloc(40000, 3))
+    return media.writeMeta(id, 'cache', { n: '缓存' + id, u: playedAt })
+  }
+  const dirOf = function (id) { return path.join(cacheRoot, String(id)) }
+  await mkCache(101, 1000) // 最久没播
+  await mkCache(102, 2000)
+  await mkCache(103, 3000) // 正在播放
+  cache.setCacheProtectHook(function () { return [103] })
+  process.env.BPNCM_FAKE_DF_KB = '20000' // 19.5MB 可用，远低于 100MB 预留
+  const r = await cache.enforceCacheLimit()
+  eq('最久没播的先被滚掉', fs.existsSync(dirOf(101)), false)
+  eq('正在播放的不被滚掉', fs.existsSync(dirOf(103)), true)
+  eq('腾不出预留线就一直滚到没得滚', r.removed, 2)
+}
 
 console.log('\n========================================================')
 if (failures.length) {

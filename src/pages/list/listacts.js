@@ -2,11 +2,10 @@ import { go } from '../../core/infra/nav.js';
 import { removeFromPlaylist, setSubscribed } from '../../services/ncm/playlist.js';
 import { searchMeta } from '../../services/ncm/api.js';
 import { applyRemoved as cursorApplyRemoved, applyHistoryRemoved as cursorApplyHistRemoved } from '../../services/player/listcursor.js';
-import { downloadSongs, startText, resultText, spaceCheck, dlSig } from '../../services/player/download.js';
+import { downloadSongs, startText, resultText, dlSig } from '../../services/player/download.js';
 import { downloadAll, addList, removeList } from '../../services/player/locallists.js';
 import { toPlaylist, playNext, playNextText } from '../../services/player/acts.js';
 import { selPicked, selAllIds } from '../../ui/dlselect.js';
-import { fmtSize } from '../../core/infra/format.js';
 import { log } from '../../core/infra/log.js';
 import { openTextEdit, available as skAvailable } from '../../core/platform/systemKeyboard.js';
 
@@ -369,18 +368,6 @@ export const listActsMixin = {
         picked = selPicked(this.selIds, this.viewAll);
       }
       if (!picked.length) return;
-      if (!this.isArmed("dl")) {
-        this.showToast("检查空间...");
-        const sp = await spaceCheck(picked);
-        if (this._dead) return;
-        if (sp.tight) {
-
-          this.arm("dl");
-          this.estText = fmtSize(sp.est);
-          log("list", "空间预检不足：需约 " + fmtSize(sp.est) + " / 可用 " + fmtSize(sp.free));
-          return;
-        }
-      }
       this.disarm();
       const n = picked.length;
       this.exitMulti();

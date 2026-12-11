@@ -114,6 +114,14 @@ export async function downloadOne(song, info, opts, qk, kind) {
     if (force) log('dl', '元数据证据不足，重下一次 ' + id + '[' + kd + ']')
   }
 
+  // 边听边存：写之前先按「缓存上限 + 剩余空间底线」滚一次（写成功后 finalizeOne 还会再滚一次），
+  // 否则盘快满时这一首可能写到一半撞 ENOSPC
+  if (kd === 'cache') {
+    try {
+      await enforceCacheLimit()
+    } catch (e) {}
+  }
+
   // 2) 解析直链
   let meta = info
   if (!meta || !meta.url) meta = await raceTimeout(resolveUrl(id, qk), 25000, null)

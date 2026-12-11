@@ -187,8 +187,7 @@ devctl --device x3s capture /tmp/x3s.png
   及「下载一首歌后自动拉取/歌单归属」待补。
 - **封面取色**：`ffmpeg` 在 X3S 上存在且可执行，但 `cover/color.js` 的实际取色输出未截图核对。
 - **歌词/评论**：接口请求走 bridge 应可用，页面未在 X3S 上打开有内容的数据验证。
-- **存储**：缓存上限 LRU 与 `du`/`df` 统计在 X3S 上出过数（见 §六），但空间门槛（100MB 预留线、
-  下载被拒的提示文案、缓存按剩余空间回滚）只在 PC 自检里跑过，未在真机造过低盘场景核对。
+- **存储**：缓存上限 LRU、`du`/`df` 空间统计、`/userdisk` 仅剩 1.3G 时的空间预检文案待核对。
 - **后台/熄屏**：X3S 的 `S99input-event-daemon` 有 270s 熄屏、600s 休眠；应用切后台冻结行为与 S7 是否一致未测。
 - **音量语义**：`Master Playback Volume`(numid=3) 与系统音量 UI / `volume` 模块读数
   （`env.custom.volumeValue=28`）的映射关系**未验证**（见 §三）。应用不参与音量管理，

@@ -1,5 +1,5 @@
 // Dbase（SQLite）的模拟器客户端：只负责把 db.js 的调用转成 HTTP，真活由
-// `scripts/sim_sql_server.py`（PC 上的真 sqlite3）干，库文件落在项目根 `.sim-data/`。
+// `scripts/sim_server.py`（PC 上的真 sqlite3）干，库文件落在项目根 `.sim-data/`。
 //
 // 为什么能这么搬：db.js 对 Dbase 的调用**全部 await**（open / exec / prepare / bind / run /
 // all / columnNameList / finalize），没有同步约束，所以整层可以放到进程外；换来的是真 SQL +
@@ -7,7 +7,8 @@
 //
 // 形状对齐 db.js 的 `okRc`：成功 → 0，失败 → 错误文本（字符串）。抛异常也要留在外面兜住。
 
-const BASE = 'http://127.0.0.1:8897'
+// PC 侧服务（输入 / HTTPS 代发 / SQLite 同一个进程，见 scripts/sim_server.py）
+const BASE = 'http://127.0.0.1:8899/sql'
 // 单条语句的等待上限：SQL 服务在本机，正常是几毫秒；超了就当失败，别让页面挂在 await 上
 const TIMEOUT_MS = 6000
 

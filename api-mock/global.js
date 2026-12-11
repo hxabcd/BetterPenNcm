@@ -3,16 +3,17 @@
 // appx 只注册 pm / nvue / $service / $service_proxy / $am 五个 QJS loader，没有 `global`
 // 裸模块，于是 systemKeyboard.available() 恒 false、搜索与登录的文本框在 PC 上点不开。
 //
-// 这里把 startTextEdit 接到 PC 上的 `scripts/sim_input_server.py`（由 `devctl sim start`
+// 这里把 startTextEdit 接到 PC 上的 `scripts/sim_server.py`（由 `devctl sim start`
 // 自动随模拟器拉起、`sim stop` 一起关掉）：点文本框 → 浏览器页面里打字回车 → 文本回到应用。
 // 服务不在就**直接取消**（不伪造任何值——假数据比没有更难查）。
 //
 // 传输形态：一个请求 = 一轮长轮询（服务端挂住最多 8s，有字就当场回），**全程不用 Promise**。
-// 实测在 appx 里 api-mock 模块的 Promise 链只推进第一段：`/waiting` 到了服务端，之后
-// `setTimeout` 重排的 `/next` 一次都没发出，用户打的字一直挂在服务端没人取。回调式没有这个
+// 实测在 appx 里 api-mock 模块的 Promise 链只推进第一段：登记到达了服务端，之后
+// `setTimeout` 重排的轮询一次都没发出，用户打的字一直挂在服务端没人取。回调式没有这个
 // 断点——文字直接从被挂住的那个请求的 callback 里出来。
 
-const PORT = 8899
+// PC 侧服务（输入 / HTTPS 代发 / SQLite 同一个进程，见 scripts/sim_server.py）
+const BASE = 'http://127.0.0.1:8899'
 // 服务端一轮最多挂多久；到期空手回来就立刻再发一轮（递归调用，不进 setTimeout）
 const HOLD_S = 8
 // 等用户打字的上限：太短会在人还没打完就取消，太长会让页面「卡在输入中」
@@ -46,7 +47,7 @@ function warnOnce(why) {
 }
 
 function svc(path) {
-  return 'http://127.0.0.1:' + PORT + path
+  return BASE + path
 }
 
 // appx 的 stdout 被 sim 丢进 DEVNULL，console 看不到东西；关键节点顺手回报给服务端，
@@ -55,7 +56,7 @@ function trace(msg) {
   const h = jsapiHttp()
   if (!h || typeof h.request !== 'function') return
   try {
-    h.request({ url: svc('/log?msg=' + encodeURIComponent(msg)), method: 'GET', header: {} }, function () {})
+    h.request({ url: svc('/input/log?msg=' + encodeURIComponent(msg)), method: 'GET', header: {} }, function () {})
   } catch (e) {}
 }
 
@@ -134,7 +135,7 @@ export function Global() {
       if (finished) return
       trace('放弃：' + why)
       try {
-        h.request({ url: svc('/done'), method: 'GET', header: {} }, function () {})
+        h.request({ url: svc('/input/done'), method: 'GET', header: {} }, function () {})
       } catch (e) {}
       finish(null)
     }
@@ -189,7 +190,7 @@ export function Global() {
 
       try {
         h.request(
-          { url: svc('/wait?hint=' + hint + '&timeout=' + hold), method: 'GET', header: {} },
+          { url: svc('/input/wait?hint=' + hint + '&timeout=' + hold), method: 'GET', header: {} },
           function (res) {
             if (settled || finished) return
             if (res && res.error) {

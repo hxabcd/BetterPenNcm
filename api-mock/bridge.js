@@ -4,14 +4,14 @@
 // 能力对齐 PC 模拟器（appx）的真实条件：
 //   Fetch   → $falcon.jsapi.http.request（回调式、真出网；契约见 docs/device X5设备事实 §7：
 //             成功 {result:"<body>"}、失败 {error:3,result:{errorMessage}}、无状态码/无响应头、
-//             超时不回调须自计时）。https 由 scripts/sim_fetch_proxy.py 代发——appx 的 libcurl
+//             超时不回调须自计时）。https 由 scripts/sim_server.py 代发——appx 的 libcurl
 //             没编进 TLS（`curl_easy_perform failed, errorCode: 1`）。Cookie 走 net/cookies.js
 //             的 jar，与真机 Fetch 同构。
 //   Datas   → 内存盘（进程内 Map）。模拟器没有 JS 可用的文件读写，而 Datas 是同步接口
 //             （exists/stat/readdir/readText 同步返回值），没法搬出进程；重启即清空。
 //   Shell   → 无（模拟器没有 fork/exec）。execOk() = false，curl/du/ffmpeg 探测一律不可用，
 //             下载引擎自动落 fetch-builtin 回退通道（jsapi.http 无 download，返回错误）。
-//   Dbase   → PC 上的真 sqlite3（客户端 api-mock/sqlite_client.js，服务 scripts/sim_sql_server.py）；
+//   Dbase   → PC 上的真 sqlite3（客户端 api-mock/sqlite_client.js，服务 scripts/sim_server.py）；
 //             库文件落在项目根 `.sim-data/`，重启模拟器后登录态/设置/索引都还在。
 // 非目标：curl 续传/Range、du/ffmpeg、音频播放（模拟器没有 soundPlayer）、封面落盘。
 // 这些只能上真机验（AGENTS.md「调试与设备操作」）。
@@ -48,7 +48,7 @@ function trace(msg) {
     if (h && typeof h.request === 'function') {
       h.request(
         {
-          url: 'http://127.0.0.1:8899/log?msg=' + encodeURIComponent('[fetch] ' + msg),
+          url: 'http://127.0.0.1:8899/input/log?msg=' + encodeURIComponent('[fetch] ' + msg),
           method: 'GET',
           header: {}
         },
@@ -115,9 +115,9 @@ function parseHeaderText(text) {
 }
 
 // appx 的 libcurl 没编进 TLS（https 请求一律 `curl_easy_perform failed, errorCode: 1`
-// = CURLE_UNSUPPORTED_PROTOCOL），所以 https 交给 PC 侧的 scripts/sim_fetch_proxy.py 代发：
-// 改写成 http://127.0.0.1:8898/proxy?url=<整条原始 URL>，那边用 Python 的 TLS 真发。
-const PROXY = 'http://127.0.0.1:8898/proxy?url='
+// = CURLE_UNSUPPORTED_PROTOCOL），所以 https 交给 PC 侧的 scripts/sim_server.py 代发：
+// 改写成 http://127.0.0.1:8899/fetch/proxy?url=<整条原始 URL>，那边用 Python 的 TLS 真发。
+const PROXY = 'http://127.0.0.1:8899/fetch/proxy?url='
 
 function toWire(url) {
   const u = String(url || '')
@@ -313,7 +313,7 @@ const Shell = {
 
 // ---------- Dbase：PC 上的真 sqlite3（客户端在 api-mock/sqlite_client.js） ----------
 //
-// 客户端只做 HTTP 转发，库文件由 scripts/sim_sql_server.py 落在项目根 `.sim-data/`：
+// 客户端只做 HTTP 转发，库文件由 scripts/sim_server.py 落在项目根 `.sim-data/`：
 // 真 SQL、真索引、**重启后数据还在**（原内存子集一重启就把登录态/设置/索引全清了）。
 // db.js 对 Dbase 的调用全是 await 的，所以这一层搬到进程外没有任何契约摩擦。
 

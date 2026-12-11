@@ -7,7 +7,7 @@
     python scripts/stage_abi.py                        # 缺省 glibc-s（S7 / X5 / S6P）
 
 为什么不按机型分目录：装机时 PMS 的 processArchLibs 只挑本机那一层、改名成 libs/ 并给 .so 打
-随机后缀（X5 真机实测，见 docs/history/PStore式机型适配.md §2.3）—— 而 PStore 的四个包都是平铺 libs/。
+随机后缀（X5 真机实测，见 docs/archive/PStore式机型适配.md §2.3）—— 而 PStore 的四个包都是平铺 libs/。
 平铺 + 一个包一个 ABI 之后，包内不再有「选不中」的平台层；装错 ABI 的包表现为扩展被宿主跳过、
 应用继续跑但四个能力全缺（首页提示「原生桥未加载」）。
 

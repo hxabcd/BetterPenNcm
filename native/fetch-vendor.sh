@@ -5,7 +5,7 @@
 #   s6p —— S6P versionInfo（S7 / X5 / S6P 共用，armv7 glibc）
 #   a6p —— A6P versionInfo（armv7 uClibc）
 #   x3s —— X3S 真机 /usr/lib 的原件（aarch64 glibc；不用 P5 的 versionInfo：那两份要
-#          GLIBC_2.34 + OpenSSL 3，X3S 装不上，见 docs/history/PStore式机型适配.md §2.2）
+#          GLIBC_2.34 + OpenSSL 3，X3S 装不上，见 docs/archive/PStore式机型适配.md §2.2）
 #
 # 下载走 curl，失败回退 python（Windows 的 schannel 对 release-assets 主机会断 TLS）。
 # 下载缓存留 tmp/vendor-dl/（tmp/ 已 gitignore），重复跑不会重复下载。

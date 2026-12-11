@@ -19,7 +19,7 @@
 
 ## 2. 存储：`storage`（已不用）
 
-`$falcon.jsapi` 是点号展平的 API 表，不是模块注册表。项目**不用** `storage` 的持久化：全部走文件（§5），落点见 [存储重构.md](存储重构.md) §2。
+`$falcon.jsapi` 是点号展平的 API 表，不是模块注册表。项目**不用** `storage` 的持久化：全部走文件（§5），落点见 `存储重构.md` §2。
 
 - 平台 `storage` 的全部 key 落在同一个 `preferences.json`，**每次 `setStorage` 都重写整份**（512KB 写入+回读约 90~270ms）——大表不放这里。
 - 裸模块**没有 `getStorageInfo`**（见 §14），`getStorageKeys` / `clearStorage` 未在项目中使用。
@@ -51,9 +51,9 @@ const r = await f.request({ url, method, headers, data, timeout })
 
 ### 3.1 实测边界（S7，2026-10-17）
 
-- `http.request` 的响应体按 C 字符串返回，**遇到第一个 NUL 就截断**（图片/MP3 会拿到截断内容）。**只用于文本/JSON；图片/音频/protobuf 用 `download` 或 curl。**两条边界、速度数据与分片结论的完整实测见 [`docs/fetch通道速度实测_2026-10-17.md`](../../../docs/fetch通道速度实测_2026-10-17.md)（权威来源）。
-- `http.download` 返回时文件可能还没 flush 完：读大小/校验前至少等 100ms 或轮询到稳定（详见 fetch 实测文档）。
-- 速度取决于站点/CDN，不是固定上限；分片在快链路上更亏，片数/连接数比片大小更关键——数据见 fetch 实测文档。
+- `http.request` 的响应体按 C 字符串返回，**遇到第一个 NUL 就截断**（图片/MP3 会拿到截断内容）。**只用于文本/JSON；图片/音频/protobuf 用 `download` 或 curl。**
+- `http.download` 返回时文件可能还没 flush 完：读大小/校验前至少等 100ms 或轮询到稳定。
+- 速度取决于站点/CDN，不是固定上限；分片在快链路上更亏，片数/连接数比片大小更关键。
 
 ## 4. 音频：`soundPlayer`
 
@@ -125,7 +125,7 @@ const r = await P.exec('/bin/sh', ['-c', cmd], { timeout: 8000, maxBuffer: 26214
 
 - **exec 不解析 shell 命令串**：`P.exec('echo hi')` 会把整串当可执行文件路径（code=127）；必须 `P.exec('/bin/sh', ['-c', cmd])`。
 - 以 root 运行；`/bin/sh`、`curl`、`wget`、`busybox`、`dd`、`cat` 都在。
-- 系统 curl 7.77.0 带 OpenSSL，支持 Range（`-r 0-262143` → 206）；续传、低速断线、超时等参数用法与坑（`-C -` 与 `-r a-b` 混用丢终点、`--speed-limit`/`--speed-time`、`--connect-timeout`）见 [`docs/fetch通道速度实测_2026-10-17.md`](../../../docs/fetch通道速度实测_2026-10-17.md)。
+- 系统 curl 7.77.0 带 OpenSSL，支持 Range（`-r 0-262143` → 206）；续传、低速断线、超时等参数用法与坑（`-C -` 与 `-r a-b` 混用丢终点、`--speed-limit`/`--speed-time`、`--connect-timeout`）。
 
 ## 7. 网易云接口
 

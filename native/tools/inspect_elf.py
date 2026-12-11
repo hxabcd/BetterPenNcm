@@ -4,7 +4,7 @@
     python native/tools/inspect_elf.py <elf-path> [--variant glibc-s|glibc-x|uclibc-a]
     （不给 --variant 时只做通用检查；变体的期望架构从 native/profiles.json 推）
 
-判据（docs/history/PStore式机型适配.md §8.2）：
+判据（docs/archive/PStore式机型适配.md §8.2）：
     1. ELF class / machine 与该变体的编译目标一致
     2. DT_NEEDED 不含 libcurl* / libsqlite3* / libquickjs*（这三个都不许进依赖表）
     3. DT_NEEDED 只允许宿主基础库（libc / libpthread / libdl / libm / libgcc_s / ld-*）

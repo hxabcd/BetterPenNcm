@@ -97,7 +97,7 @@ pick_amr() {
   ls -t "$PROJ/build/$appid".*.amr 2>/dev/null | head -1
 }
 
-# 设备操作统一走 device.sh 的传输层原语（dev_run/dev_put/dev_get/dev_exists）。
+# 设备操作统一走 device.sh 的传输层原语（dev_run/dev_push/dev_pull/dev_exists）。
 # 用 BASH_SOURCE 定位而不是 $PROJ：调用方可能先 source 本文件再跑 proj_init。
 # shellcheck source=device.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/device.sh"

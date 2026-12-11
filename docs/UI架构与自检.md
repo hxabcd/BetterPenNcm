@@ -77,7 +77,7 @@
 |---|---|
 | 双端回归 | 框架改动要在两个应用各构建 + 装机一次。构建实测 **2m10s**；装机是覆盖安装（同 appid 直接装，data 原样保留） |
 | 自检脚本 | `scripts/theme_verify.py` 的 `CHECKS` 按 **44 条** `src/...` 路径逐文件断言，缺 import 检查也只巡这份清单；`scripts/gen_tokens.py:28` 写死生成到 `src/styles/common.less`。框架搬家 = 两个脚本重写路径与规则 |
-| LESS 解析面与样式模块 | `lessPaths` 只解析到 `<appRoot>/src/<item>`；样式 import 按文件名 + importer 目录解析；同目录禁同名 `.vue`。机制见 [`miniapp-template-参考摘要_2026-10-07.md`](../../../docs/miniapp-template-参考摘要_2026-10-07.md) |
+| LESS 解析面与样式模块 | `lessPaths` 只解析到 `<appRoot>/src/<item>`；样式 import 按文件名 + importer 目录解析；同目录禁同名 `.vue`。机制见 [`原生扩展.md`](../../../docs/platform/原生扩展.md) |
 | 依赖管理 | 本机 pip 无网（npm 未验证），「框架包」只能是兄弟目录 + alias：无版本号、无锁、无 CI，回滚靠人 |
 | 文档 | `AGENTS.md` 的结构表、本文件的契约表、`docs/README.md` 的索引都要改 |
 
@@ -85,7 +85,7 @@
 
 **做法**：工程根目录之外放一个带 scoped LESS 的最小组件（`dev/shared/pen-fw/spike/FwSpike.vue`）；`src/app.json` 加 `"options": {"alias": {"@fw": "../shared/pen-fw"}}`；消费页 `import` 它并挂在 `v-if="fwSpikeOn"`（`false`）上；跑 `bash scripts/build.sh`。
 
-**结果**：构建成功，产物里能查到该组件 —— `strings .falcon_/settings.js.bin` 出现 `FwSpike`、`fws-t`、`../shared/pen-fw/spike/FwSpike.vue`。跨目录 `.vue` 被正常编译、scoped 类名正常生成，并**内联进消费页的 chunk**（未单独切 chunk）。机制（`options.alias` 按工程根解析、`.vue` 过滤器无路径限制）见 [`miniapp-template-参考摘要_2026-10-07.md`](../../../docs/miniapp-template-参考摘要_2026-10-07.md)。
+**结果**：构建成功，产物里能查到该组件 —— `strings .falcon_/settings.js.bin` 出现 `FwSpike`、`fws-t`、`../shared/pen-fw/spike/FwSpike.vue`。跨目录 `.vue` 被正常编译、scoped 类名正常生成，并**内联进消费页的 chunk**（未单独切 chunk）。机制（`options.alias` 按工程根解析、`.vue` 过滤器无路径限制）见 [`原生扩展.md`](../../../docs/platform/原生扩展.md)。
 
 **未验证**：真机运行（只到构建期）；两个应用共用同一份框架时的 chunk 归属与包体积变化。
 

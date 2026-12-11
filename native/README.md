@@ -26,21 +26,33 @@ JS 侧唯一入口是 [`../src/core/platform/bridge.js`](../src/core/platform/br
 
 `DT_NEEDED` 只允许 `libc` / `libpthread` / `libdl`：
 
-- **libcurl / libsqlite3 不进 NEEDED**，由 `bridge_loader.c` 启动时 `dlopen` 包内原件；
+- **libcurl / libsqlite3 不进 NEEDED**，由 `bridge_loader.c` 在运行期定位（宿主优先，顺序见下）；
 - **libquickjs 的 `JS_*` 符号保持未定义**，由宿主进程的全局符号域（libfalcon）解析。
   PStore 的 `libjsapi_bridge.so` 的 NEEDED 里同样没有 libquickjs，在同族 falcon 运行时上工作；
 - 因此链接时**不传** `-lcurl` / `-lsqlite3`、也不传任何桩 .so。`native/tools/inspect_elf.py`
   把这条钉死（命中 `libcurl*` / `libsqlite3*` / `libquickjs*` 即失败）。
+- **不要 `dlopen` 与宿主同名 SONAME 的私有库**：`libfalcon.so` 按机型 `NEEDED` `libsqlite3.so.0` /
+  `libcurl.so.4`（已核样本：S7、X7 有，X3S 没有；X8 未核），宿主已把它们加载进进程。再加载一份
+  包内副本，同一个符号名会在进程里出现两次：后加载那份的内部全局调用被先加载那份解析（先加载的
+  在全局符号域），它自己的静态函数指针表（unix VFS 的 `aSyscall[].pCurrent` 一类）不会被初始化，
+  首次调用 `blx 0` → `pc=0`、SIGSEGV，整个 miniapp 进程被 guardian 重启（现象：点开应用后
+  卡住数秒、黑屏、回桌面）。PMS 装机时改名只改 SONAME、不改 `sqlite3_*` / `curl_*` 符号名，
+  挡不住这种冲突。
 
-运行期定位（`bridge_loader.c`，PStore 候选列表的超集）：
+运行期定位（`bridge_loader.c`）：宿主已有就复用，没有才用包内副本。
 
-1. `dladdr(&custom_init_jsapis)` 取自身路径 → 所在目录（装机后即 `<pkg>/<appid>/<slot>/libs/`）；
-2. 从自身文件名取 PMS 后缀：`libjsapi_bridge_883858045.so` → `_883858045`
-   （PMS 给同一包内所有 `.so` 加同一个 9 位后缀并改写 SONAME，X5 真机实证）；
-3. 候选目录：自身目录 → `$LOLIAPP_JSAPI_LIBDIR` → `$LOLIAPP_DEVICE` → 默认搜索路径；
-4. 每个目录下候选名：`<stem><后缀>.so` → `<stem>.so` → `<SONAME>`（默认路径只有后两个）；
-5. 全失败不崩：curl 缺 → `Fetch` 两个方法返回 0、`version()` 里 `curl=none`；
-   sqlite 缺 → `Dbase` 为 `null`，JS 侧 `summary()` 判出 `dbase=false` 并降级。
+1. `dlsym(RTLD_DEFAULT, "sqlite3_open")` / `curl_easy_init` 命中 → 直接用宿主那份，
+   `version()` 报 SONAME（`libsqlite3.so.0` / `libcurl.so.4`），`maps` 指向 `/usr/lib`；
+2. 否则 `dlopen("<SONAME>")` 走默认搜索路径——宿主已加载时得到的是同一个对象，不新增副本；
+3. 再否则用包内副本：`dladdr(&custom_init_jsapis)` 取自身目录，从自身文件名取 PMS 后缀
+   （`libjsapi_bridge_883858045.so` → `_883858045`；PMS 给同包所有 `.so` 加同一后缀并改写
+   SONAME），候选名 `<stem><后缀>.so` → `<stem>.so`，候选目录依次为自身目录 →
+   `$LOLIAPP_JSAPI_LIBDIR` → `$LOLIAPP_DEVICE`；
+4. 全失败不崩：curl 缺 → `Fetch` 两个方法返回 0、`version()` 里 `curl=none`；sqlite 缺 →
+   `Dbase` 为 `null`，JS 侧 `summary()` 判出 `dbase=false` 并降级。
+
+> 现状：代码仍把包内副本排在最前（上面的第 3 步在前），S7 / X7 / X8 上启动约 1 s 内即 SIGSEGV。
+> 按上面的顺序改，改动只涉及 `bridge_loader.c` 的候选循环。
 
 ## 源码组织
 
@@ -120,12 +132,18 @@ SONAME，预先按 SONAME 命名没有意义。bridge 自己只经 `dlsym` 调�
 
 ## 设备侧验证
 
+启动日志 `[bridge] shell=1 fetch=1 datas=1 dbase=1` 是四个能力都注册上的判据；`version()` 里的
+`curl=<…> sqlite=<…>` 报的是**实际 dlopen 到的那份**：
+
+- 宿主自带这两个库的机型（如 S7 / X7）：应报 SONAME（`libcurl.so.4` / `libsqlite3.so.0`）；
+- 宿主没有这两个库的机型（如 X3S / A6P）：才报 `<pkg>/<appid>/<slot>/libs/…`。
+
+两种情况都要求**每个库在进程里恰好一份**：
+
 ```bash
-devctl run 'grep -E "libcurl|libsqlite3" /proc/$(pidof miniapp)/maps'   # 必须指向 <slot>/libs/
+devctl run 'grep -E "libsqlite3|libcurl" /proc/$(pidof miniapp)/maps | awk "{print \$NF}" | sort -u'
 ```
 
-启动日志 `[bridge] shell=1 fetch=1 datas=1 dbase=1`，以及 `version()` 里的
-`curl=<绝对路径> sqlite=<绝对路径>` 是「有没有落到设备库」的直接证据（对应
-[`../docs/history/PStore式机型适配.md`](../docs/history/PStore式机型适配.md) 的门槛 G4）。
-八项能力的一次性自检在 `src/pages/probe/capability.js`，用 `bash scripts/build_probe.sh` 打独立
-appid，跑起来看 `[cap]` 日志。
+出现两个路径（例如 `libsqlite3.so.0` 与 `libsqlite3_<后缀>.so` 并存）就是走向崩溃的配置，
+先查 `bridge_loader.c` 的候选顺序。八项能力的一次性自检在 `src/pages/probe/capability.js`，
+用 `bash scripts/build_probe.sh` 打独立 appid，跑起来看 `[cap]` 日志。

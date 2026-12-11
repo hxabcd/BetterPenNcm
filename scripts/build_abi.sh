@@ -3,7 +3,7 @@
 #
 # 一个包对应一个 ABI，包内 libs/ 平铺三件（bridge + vendor 的 libcurl / libsqlite3）：
 # 装机装哪个由设备 ABI 决定，JS 只此一份、不为机型分叉。分包口径见
-# docs/history/PStore式机型适配.md §4；libs/ 的铺法见 scripts/stage_abi.py。
+# docs/archive/PStore式机型适配.md §4；libs/ 的铺法见 scripts/stage_abi.py。
 #
 # 每轮先把 BPNCM_ABI 交给构建前置步骤（tools/dictpen-dev/config.toml 的 pre_steps 调
 # stage_abi.py 铺 libs/），再调 scripts/build.sh（本身是 devctl build 的薄壳），最后把产出的

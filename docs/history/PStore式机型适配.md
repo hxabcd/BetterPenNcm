@@ -12,10 +12,10 @@
 > 与 `feat/caps-diagnostics`（PR #59）互斥：本方案不合并该分支，也不采用 `caps` 能力矩阵——
 > 能力只有一条通道，缺就是缺。
 >
-> 事实来源（标注在引用处）：PStore 二进制 = 工作区 `docs/pstore原生库对比_v1.1.40_2026-11-30.md`
-> 与 `docs/pstore机型适配机制_v1.1.40_2026-11-30.md`（下称「原生库对比」「适配机制」）；
-> 设备事实 = `docs/X5设备事实与能力.md`、`docs/词典笔X3S_设备事实与能力_2026-11-22.md`、
-> `docs/miniapp_cli install 行为_2026-11-12.md`。本文对 PStore 四个包的 `.dynamic` 复核过一遍
+> 事实来源（标注在引用处）：PStore 二进制 = 工作区 `docs/archive/pstore原生库对比_v1.1.40_2026-11-30.md`
+> 与 `docs/archive/pstore机型适配机制_v1.1.40_2026-11-30.md`（下称「原生库对比」「适配机制」）；
+> 设备事实 = `docs/device/X5设备事实.md`、`docs/device/X3S设备事实.md`、
+> `docs/platform/miniapp_cli-install行为分析.md`。本文对 PStore 四个包的 `.dynamic` 复核过一遍
 > （用 `native/tools/inspect_elf.py`），与原生库对比一致。
 
 ## 0. 三条结论
@@ -23,7 +23,8 @@
 1. **覆盖面**：四类目标 = 词典笔生态官方工具链的四个族：
    `A6P`（armv7 uClibc）、`X5`（armv7 glibc）、`P5`（aarch64 glibc）、`S6P`（armv7 glibc）；
    `S7` 落在 armv7 glibc，`X3S` 落在 aarch64 glibc。PStore 的四个 build 与这四族一一对应。
-   本方案按 ABI 而不是按 SKU 分包：armv7-glibc 一包（S7 / X5 / S6P，vendor 库本就是同一份二进制）、
+   本方案按 ABI 而不是按 SKU 分包：armv7-glibc 一包（S7 / X5 / S6P，vendor 库本就是同一份二进制；
+   bridge 是纯 C、不依赖 libstdc++，PStore 拆 S / X5 的那个差异在 BPN 的产物上不存在，见 §2.6）、
    aarch64-glibc 一包（X3S）、armv7-uClibc 一包（A6P）；同一份 JS + 三个 ABI 包覆盖这些设备，
    JS 不为机型分叉。
 2. **bpnnet 不保留**：彻底移除。文件、函数前缀、模块名、注册入口、脚本、文档、测试里都不再出现
@@ -160,6 +161,32 @@
 
 **没有能力矩阵**：不枚举裸模块、不探 `$falcon.jsapi` 表、不探 curl / CA / viewport。
 本方案对齐的是前两层（§6.1 / §6.3）；第三层是 PStore 的商店投放逻辑，与本仓库无关，不采用。
+
+### 2.6 为什么复用的是机制、不是二进制
+
+PStore 的 `libjsapi_bridge.so` 技术上能跑在 falcon 宿主里（导出 `custom_init_jsapis`，X5 真机已见
+它注册 `bridge` 模块），但**不能拿来随 BPN 分发**，四条各自都足以否决：
+
+| 问题 | 事实 | 出处 |
+|---|---|---|
+| 许可 | PStore 是闭源商业软件，`.so` 无任何开源许可；逆向分析是互操作研究，把二进制打进公开仓库分发是复制受版权代码 | 原生库对比 定位声明 |
+| 行为 | bridge 内有反调试（`/proc/self/status` `TracerPid:`、`LD_PRELOAD`、扫 `ltrace`/`strace`）与证书固定（`sha256//`、`pstore-ca`），并 `reportDeviceStats` 回传设备指纹与屏幕参数到 `pstore.posc.net` | 原生库对比 §4.6；适配机制 §7.4 |
+| 接口 | 四个 build 的 jsapi 方法**完整清单与签名未能判定**（只读到字符串与类名 `ShellBridge` / `FilesBridge` / `DatasBridge`）；`Fetch` 为下载 `.amr` / `.apk` 设计（多线程分片 + `cat` 合并 + sha256），与 BPN 的请求形态不同 | 原生库对比 §3.2 / §7 |
+| 伴生 | bridge 与 `libjsapi_pstore_license.so` 成对（`checkLicense` / `challenge` / `verify`，S 包 bridge 独有 `loli:v1:` 前缀）；单独拿 bridge 是否触发 license 校验未知 | 原生库对比 §4.6 |
+
+另一条「复用」路线是 `refs/miniapp-template/jsapi/`（GPL-3.0，含 `iot-miniapp-sdk` C++ 框架与现成
+`Database/` / `Shell/` / `Fetch.*`），本方案也不用，原因：
+
+- **许可**：链接进去 BPN 整体要按 GPL-3.0 发布；
+- **依赖面**：产物 `NEEDED libstdc++ libm libgcc_s`，要匹配目标机的 `GLIBCXX_` / `CXXABI_ARM_` 版本
+  ——PStore 的 S 包（GCC 7.3）与 X5 包（GCC 9.5）分开编、X5 的 bridge 多出 24 个 `std::string` 显式实例
+  与 `CXXABI_ARM_1.3.3`（原生库对比 §4.3），根源就在这里；
+- **工具链**：CMake 硬性要求 Buildroot `arm-none-linux-gnueabihf` GCC（`CMakeLists.txt` 第 11–12 行），
+  aarch64 变体要另配。
+
+BPN 的 bridge 是纯 C（`NEEDED` 只有 `libc / libpthread / libdl`，`native/prebuilt/*/libjsapi_bridge.so`
+35–39 KB），对 libstdc++ 零依赖——这是 §0.1「armv7-glibc 只出一包」成立的前提：PStore 拆 S / X5
+的那个差异在 BPN 的产物上不存在。**该前提仍待 X5 真机验**（装 `glibc-s` 包看 `[bridge]` 一行）。
 
 ## 3. 总体架构
 
@@ -442,7 +469,7 @@ export function summary() {
 |---|---|---|---|
 | G1 | X3S / S7 装 `libs/` **平铺**的包，PMS `processArchLibs` 是否原样保留并加载（X5 已有 PStore 先例） | `devctl --device x3s run -- 'find …/pkg/<appid> -name "*.so"'` 能看到 `<slot>/libs/libjsapi_bridge*.so`；探针 `[cap] bridge=true` | 退回「每个 variant 只放自己那一层 `libs/<平台>/`」，`stage_abi.py` 改铺平台目录；分包结构不变 |
 | G2 | S7 的 `/usr/lib` 是否齐 `libcurl.so.4` 的传递依赖 | `devctl run -- 'for l in libssl.so.1.1 libcrypto.so.1.1 libcares.so.2 librtmp.so.1 libz.so.1; do ls /usr/lib/$l 2>&1; done'` 全部存在 | 缺哪个就把哪个（及其依赖）也打进 `libs/`，`stage_abi.py` 多铺一件；`libcares` 是最可能缺的一个（§9.1） |
-| G3 | PMS 对同包 `.so` 的改名规则：**S7 / X5 已有真机证据**——安装时分配随机 9 位后缀、同 appid 所有库共用、并同步改写库内嵌名（工作区 `docs/Loli逆向报告_2026-10-18/05_device.md` F9；X5 解包 `tmp/apps2/8001782559140681/a/libs/` 四件均 `_883858045`） | X3S 装机后 `ls <slot>/libs/`：三件是否同后缀 | 后缀不一致 → `bridge_loader.c` 改为扫目录匹配 `libcurl*.so` / `libsqlite3*.so`（排除 `libjsapi_*`），不依赖后缀 |
+| G3 | PMS 对同包 `.so` 的改名规则：**S7 / X5 已有真机证据**——安装时分配随机 9 位后缀、同 appid 所有库共用、并同步改写库内嵌名（工作区 `docs/archive/Loli逆向报告_2026-10-18/05_device.md` F9；X5 解包 `tmp/apps2/8001782559140681/a/libs/` 四件均 `_883858045`） | X3S 装机后 `ls <slot>/libs/`：三件是否同后缀 | 后缀不一致 → `bridge_loader.c` 改为扫目录匹配 `libcurl*.so` / `libsqlite3*.so`（排除 `libjsapi_*`），不依赖后缀 |
 | G4 | `dlopen` 定位能否真正命中包内库（§5.3 候选 1） | 启动日志 `[bridge] curl=<绝对路径>` 指向 `<slot>/libs/`；`grep -E "libcurl\|libsqlite3" /proc/$(pidof miniapp)/maps` 同样指向 `<slot>/libs/`，不是 `/usr/lib` | 若落到设备库且设备库版本可用（X5 / S7 满足），接受并记录；X3S 若落到设备 3.21 也可用，但 P5 不可——P5 不在首轮覆盖内（§9.8） |
 
 ### 8.1 静态 / 离线
@@ -498,7 +525,7 @@ devctl inspect build/abi/<variant>/<appid>.<ver>.amr
 - 无 `libs/<arch>-<sku>/` 目录；
 - 错的包（X3S 装 `glibc-s`）能启动、首页提示「原生桥未加载（ABI 不匹配？）」、不崩溃。
   真机旁证：Loli 计算器在 S7 上装过 64 位 bridge，宿主 `dlopen` 报 `wrong ELF class: ELFCLASS64`
-  后 app 继续运行、只是原生模块没加载（`docs/Loli逆向报告_2026-10-18/05_device.md` F10）——
+  后 app 继续运行、只是原生模块没加载（`docs/archive/Loli逆向报告_2026-10-18/05_device.md` F10）——
   宿主对错 ABI 是「跳过」不是「崩」，本方案依赖这一行为。
 
 ### 8.3 真机（S7 / X5 / X3S）
@@ -524,10 +551,11 @@ devctl inspect build/abi/<variant>/<appid>.<ver>.amr
    已知：S7 系统 curl 是 7.77 且带 librtmp（工作区 `docs/S7系统旁路与替代路线` §网络），X5 有
    `libcurl.so.4.7.0`（OpenSSL 1.1.1k）；**`libcares.so.2` 在 S7 / X5 上均无记录**。
    门槛 G2 兜底：缺则把缺的库一并打进包。若某族设备连 `libssl` 都没有，需要再打一层自包含（本次不做）。
-2. **PMS 改名规则只在 X5 上有真机证据**（四件同后缀、SONAME 一并改写，§2.3）。`bridge_loader.c`
+2. **PMS 改名规则在 X5 / X3S 有真机证据**（X5：四件同后缀、SONAME 一并改写，§2.3；X3S：三件同后缀
+   `_1542470911`，文首状态行），S7 只有 Loli F9 的间接证据。`bridge_loader.c`
    的候选顺序（同后缀 → 包内原名 → SONAME → 默认路径）保证任何一种改名行为都不会让 bridge 崩，
-   最多落到设备库；门槛 G3 在 S7 / X3S 上验证后缀规则，G4 验证命中。
-3. **平铺 `libs/` 在 X3S / S7 未实测**（X5 有 PStore 先例、S7 有 `mediaplayer` 先例；PStore 四包都是平铺）。
+   最多落到设备库；门槛 G3 在 S7 上验证后缀规则。
+3. **平铺 `libs/` 在 S7 未实测**（X5 有 PStore 先例、X3S 已过 G1、S7 有 `mediaplayer` 先例）。
    门槛 G1 先做；失败则退回平台子目录，分包结构不变。
 4. **uClibc 无真机**：A6P 的 vendor 库、工具链、桥都只能静态验收；uClibc 无 glibc 式符号版本
    保证，换工具链有 ABI 风险。A6P 的 `libsqlite3` 是 `KSQLite` 定制分支，文件格式可能与标准
@@ -544,6 +572,13 @@ devctl inspect build/abi/<variant>/<appid>.<ver>.amr
    `native/vendor/p5/` 与 `profiles.json` 一行，bridge 不需要改（同 aarch64 / 2.28 目标）。
 9. **不承诺生态外设备**：非 falcon 宿主、未覆盖的新 ABI 不在范围内；新增 ABI 只需在
    `native/profiles.json` 加一行 + 一份 vendor 库。
+10. **不引入 GPL 代码、不复用第三方二进制**：bridge 保持纯 C、只依赖 libc（§2.6）。PStore 的
+    `.so` 闭源且带反调试 / 回传，`refs/miniapp-template` 的 C++ SDK 是 GPL-3.0——两者都只作
+    机制参考，不进产物。vendor 库（curl / sqlite3 原件）许可为 MIT / Public Domain，可随包分发。
+11. **armv7-glibc 合包的前提未真机验**：§0.1 的「S / X5 一包」依据是 bridge 不依赖 libstdc++（ELF 事实），
+    但 `glibc-s` 包至今没在 X5 或 S7 上装过（文首状态行）。X5 装上后若 `[bridge]` 不出，先查
+    `dlopen` 报错——不是 libstdc++ 问题就与合包无关；若真是 C++ 运行时相关（不应该，产物里没有），
+    再按 PStore 的拆法加 `glibc-x5`（`profiles.json` 一行 + 重编一个 bridge，vendor 库不动）。
 
 ## 10. 实施顺序与工作量（粗估）
 

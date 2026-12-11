@@ -12,8 +12,8 @@
 #   传设备路径参数时请：MSYS_NO_PATHCONV=1 bash scripts/lib/devctl.sh ...
 # 动作：
 #   run <命令串>            在设备上执行，stdout 原样透传（退出码透传，SSH 后端有意义）
-#   put <本地> <远端>       推文件
-#   get <远端> <本地>       拉文件（二进制安全）
+#   push <本地> <远端>      推文件/目录（旧名 put 仍可用）
+#   pull <远端> <本地>      拉文件/目录（旧名 get 仍可用）
 #   exists <远端路径>       存在 → 退出 0，不存在 → 退出 1（adb 不回传退出码，看输出判断）
 #   check                   连通性校验
 # 示例：
@@ -21,6 +21,8 @@
 #   bash scripts/lib/devctl.sh run 'ls /userdisk/Favorite'
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# proj_init 会 chdir，之后 $0 的相对路径就失效了：先把自身路径定死，-h 才能读自己。
+SELF="$HERE/$(basename "$0")"
 # shellcheck source=common.sh
 . "$HERE/common.sh"
 proj_init
@@ -37,13 +39,13 @@ while [ $# -gt 0 ]; do
               fi
               SEL_ARGS+=(--device "$2"); shift 2 ;;
     --vm)     MODE=vm; shift ;;
-    run|put|get|exists|check) ACTION="$1"; shift; break ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
-    *)         die "devctl: 未知参数 $1（动作：run/put/get/exists/check）" ;;
+    run|push|pull|put|get|exists|check) ACTION="$1"; shift; break ;;
+    -h|--help) sed -n '2,21p' "$SELF"; exit 0 ;;
+    *)         die "devctl: 未知参数 $1（动作：run/push/pull/exists/check）" ;;
   esac
 done
 ACTION="${ACTION:-}"
-[ -n "$ACTION" ] || die "devctl: 缺动作（run/put/get/exists/check；-h 看用法）"
+[ -n "$ACTION" ] || die "devctl: 缺动作（run/push/pull/exists/check；-h 看用法）"
 
 # 不指定 --ssh/--device/--vm 时按项目配置选设备（工作区 targets.env 或本项目
 # .dictpen-dev.env）；adb 不是默认值。
@@ -54,10 +56,10 @@ dev_select --project "${PROJ:-$PWD}" "${_DCTL_ARGS[@]+"${_DCTL_ARGS[@]}"}" ${SEL
 case "$ACTION" in
   run)    [ $# -ge 1 ] || die "devctl run: 缺命令串"
           dev_run "$1" ;;
-  put)    [ $# -ge 2 ] || die "devctl put: 用法 devctl put <本地> <远端>"
-          dev_put "$1" "$2" ;;
-  get)    [ $# -ge 2 ] || die "devctl get: 用法 devctl get <远端> <本地>"
-          dev_get "$1" "$2" ;;
+  push|put) [ $# -ge 2 ] || die "devctl push: 用法 devctl push <本地> <远端>"
+          dev_push "$1" "$2" ;;
+  pull|get) [ $# -ge 2 ] || die "devctl pull: 用法 devctl pull <远端> <本地>"
+          dev_pull "$1" "$2" ;;
   exists) [ $# -ge 1 ] || die "devctl exists: 缺远端路径"
           if dev_exists "$1"; then exit 0; else exit 1; fi ;;
   check)  dev_check ;;

@@ -1,7 +1,7 @@
 {
   "name": "笔上网易云",
   "appid": "8000200708310039",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "BetterPenNcm —— 为词典笔带来功能更加完整的网易云客户端",
   "license": "GPL-3.0-only",
   "icon": "app_icon.png",

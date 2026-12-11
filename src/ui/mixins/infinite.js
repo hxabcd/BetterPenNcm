@@ -7,11 +7,14 @@
 // 不接入的页：queue（以当前曲为锚定窗口）、dlqueue（随下载活动变化的多段列表）、artist（热门固定 10 首、方法命名不同）
 // —— 自动续页会与它们的窗口/锚定逻辑打架。
 
+import { vh } from '../../core/platform/viewport.js'
+
 // 距底部多少 px 开始预加载，让下一批在滚到尽头前就铺好
 const NEAR_PX = 160
 
-// 内容区视口高的兜底值（S7 视口 240 高、去掉顶栏约 40 → 200）；页面可用 infiniteViewportPx 覆盖
-const DEFAULT_VIEWPORT = 200
+// 内容区视口高的兜底值：按机型换算（83vh ≈ 100vh − 顶栏 15vh − 余量；S7 200 / X3S 211 / A6 Pro 141）。
+// 页面可用 infiniteViewportPx 覆盖。旧值写死 200px，在 170 高的机型上比真实视口大 40%。
+const DEFAULT_VIEWPORT = vh(83)
 
 // loadMore 完成（或页面判定无需加载）后解锁的冷却：挡住同一波滚动的重复事件
 const COOL_MS = 300

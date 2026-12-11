@@ -6,25 +6,39 @@
  * 行盒高度由「视觉行数 × 行高」直接算出。估算宁可多折一行，也不能让文字溢出行盒。
  *
  * 行高规则（活动/非活动行同一行盒，字号差异在行盒内过渡）：
- *   - 基础行高 60px（单行原文、或「单行原文 + 单行译文」都按 60 起算）
- *   - 长行按活动态字号估算视觉行数，行高 = max(60, 原文行高合计 + 译文行高合计 + 2px 间距)
+ *   - 基础行高 25vh（S7 60px；单行原文、或「单行原文 + 单行译文」都按它起算）
+ *   - 长行按活动态字号估算视觉行数，行高 = max(基础行高, 原文行高合计 + 译文行高合计 + 2px 间距)
  *   - 行间 margin/gap = 0；行内容在行盒内垂直居中，文本左对齐
+ *
+ * ⚠ 所有尺寸按 **vh** 从视口高换算（与 LyricBoard 的字号同基准）：旧值是 S7 的 px 字面量
+ *   （26/31.2/60），在 1vh≠2.4 的机型上估宽偏小 → 实际字更宽、长行右端被裁。S7 上换算结果与旧值一致。
  */
 
 
+import { vh, vhPx } from '../../core/platform/viewport.js'
+
+// 单位 vh：字号 / 行高 / 行盒（设计稿 px ÷ 2.4）
+const V = {
+  ROW_H: 25,
+  MAIN_FS: 10.83,
+  MAIN_LH: 13,
+  TRANS_FS: 8.33,
+  TRANS_LH: 10
+}
+
 export const LYRIC_GEO = {
 
-  // 面板宽缺省值（S7 子面板 480）；实际宽度由 LyricBoard 的 panelW 传入（窄屏抽屉 560）
+  // 面板宽缺省值（S7 子面板 480）；实际宽度由 LyricBoard 的 panelW 传入（抽屉按内容区算）
   PANEL_W: 480,
   PAD_X: 10, // 面板左右 padding（根节点 inset）
   ROW_PAD_X: 4, // 行盒左右 padding
   TEXT_PAD_X: 6, // 文本列左右 padding
   MARK_SPACE: 7, // 左侧指示条 + 间距（指示条绝对定位，不参与排版宽）
-  ROW_H: 60,
-  MAIN_FS: 26,
-  MAIN_LH: 31.2,
-  TRANS_FS: 20,
-  TRANS_LH: 24,
+  ROW_H: vh(V.ROW_H),
+  MAIN_FS: vh(V.MAIN_FS),
+  MAIN_LH: V.MAIN_LH * vhPx(),
+  TRANS_FS: vh(V.TRANS_FS),
+  TRANS_LH: V.TRANS_LH * vhPx(),
   TRANS_GAP: 2
 }
 

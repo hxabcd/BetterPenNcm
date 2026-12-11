@@ -30,32 +30,31 @@
 // 平台硬约束：单类名选择器、状态/动态色内联、text 不嵌套、data 先声明
 
 import LyricTrack from './LyricTrack.vue'
-import { touchAxis } from '../../core/platform/touch.js'
 import { log } from '../../core/infra/log.js'
 import { accentMixin } from '../../ui/mixins/accent.js'
 import { TOK } from '../../ui/tokens.js'
 import { bindPageVis } from '../../ui/vis.js'
 import { player } from '../../services/player/player.js'
-import { lyricClockMixin, scheduleFrame, cancelFrame, FRAME_MS } from './lyricClock.js'
+import { lyricClockMixin, FRAME_MS } from './lyricClock.js'
+import { lyricTouchMixin } from './lyricTouch.js'
 import { buildLyricRows, LYRIC_GEO } from '../../services/player/lyriclayout.js'
+import { screenSize } from '../../core/platform/viewport.js'
 
-const PANEL_H = 240
+// 面板高 = 页面视口高（子面板/抽屉都铺满 100vh）。居中线、拖动边界、渲染窗口都按它算；
+// 旧值写死 240，在 266/280 高的机型上高亮行会偏下 13/20px，在 170/172 上偏上 35px
+const PANEL_H = screenSize().h
 const CENTER_Y = PANEL_H / 2
-const WATCHDOG_MS = 60000
 const SNAP_MS = 260
 const INSTANT_MS = 1
-const INERTIA_MIN = 0.04 
-const INERTIA_FRICTION = 0.94 
-const TAP_SLOP = 6
-const TAP_MAX_MS = 400
-const DBL_MS = 600
-const DBL_SLOP = 12
-const BUF_PX = 240
+const BUF_PX = PANEL_H
 
+// 字号与行高同基准（vh）：旧值行高写死 px（31.2/26.4/24/19.2 = 按 1vh=2.4 换算），
+// 在 1vh=2.8（X7 Pro）的机型上字号比行盒大 16%，长行右端会被 overflow:hidden 裁掉
+const px = screenSize().h / 100
 const FS_MAIN = { on: '10.83vh', off: '9.17vh' }
 const FS_TRANS = { on: '8.33vh', off: '6.67vh' }
-const LH_MAIN = { on: 31.2, off: 26.4 }
-const LH_TRANS = { on: 24, off: 19.2 }
+const LH_MAIN = { on: 13 * px, off: 11 * px }
+const LH_TRANS = { on: 10 * px, off: 8 * px }
 
 // 行内文字样式：**故意不带 transition** —— 本平台对 font-size / color 不插值
 // （写 class 里不行、transition: all 也不管），写了只会让人以为有过渡；高亮就是硬切
@@ -70,7 +69,7 @@ function textStyle(fontSize, lineHeight, color) {
 export default {
   name: 'LyricBoard',
   components: { 'lyric-track': LyricTrack },
-  mixins: [accentMixin, lyricClockMixin],
+  mixins: [accentMixin, lyricClockMixin, lyricTouchMixin],
   props: {
 
     // [{time, end, text, trans, words}]，按时间升序（services/player/lyric.js 产出）
@@ -102,8 +101,6 @@ export default {
 
       // 轨道位移（px）：第 0 行顶边相对面板顶边的 y（补间每帧改它）
       topOff: 0,
-
-      dragging: false,
 
       winStart: 0,
       winEnd: 0,
@@ -237,12 +234,6 @@ export default {
     this._playing = false
     this._rate = 1
     this._rafId = 0
-    this._dragRaf = 0
-    this._inertia = false
-    this._inertiaRaf = 0
-    this._speed = 0
-    this._lastY = 0
-    this._lastMoveAt = 0
     this._frames = 0 
     this._actLogs = 0 
     this._diagT = 0
@@ -298,7 +289,6 @@ export default {
     if (this._diagT) clearTimeout(this._diagT)
     this._diagT = 0
     this.stopClock()
-    this.resetTouchState()
     this.stopAnim()
   },
   methods: {
@@ -427,181 +417,7 @@ export default {
       else this.applyJump(this.topOff)
     },
 
-    applyDrag(y) {
-      const g = this.geo
-      let v = this._startOff + (y - this._startY)
-      if (v > g.max) v = g.max
-      if (v < g.min) v = g.min
-      if (Math.abs(v - this.topOff) < 0.05) return
-      this.topOff = v
-      this.syncWindow(v, v)
-    },
-    dragFrame() {
-      this._dragRaf = 0
-      if (!this.dragging) return
-      this.applyDrag(this._lastY)
-    },
-    inertiaFrame() {
-      if (!this._inertia) {
-        this._inertiaRaf = 0
-        return
-      }
-      const now = Date.now()
-      let dt = now - (this._inertiaAt || now)
-      if (dt > 40) dt = 40
-      if (dt <= 0) dt = 16
-      this._inertiaAt = now
-      this._speed *= Math.pow(INERTIA_FRICTION, dt / 16)
-      const g = this.geo
-      let v = this.topOff + this._speed * dt
-      if (v >= g.max) {
-        v = g.max
-        this._speed = 0
-      }
-      if (v <= g.min) {
-        v = g.min
-        this._speed = 0
-      }
-      this.topOff = v
-      this.syncWindow(v, v)
-      if (Math.abs(this._speed) < INERTIA_MIN) {
-        this._inertia = false
-        this._inertiaRaf = 0
-            return
-      }
-      const self = this
-      this._inertiaRaf = scheduleFrame(function () {
-        self.inertiaFrame()
-      })
-    },
-    resetTouchState() {
-      if (this._dragRaf) cancelFrame(this._dragRaf)
-      if (this._inertiaRaf) cancelFrame(this._inertiaRaf)
-      if (this._wd) clearTimeout(this._wd)
-      this._dragRaf = 0
-      this._inertiaRaf = 0
-      this._inertia = false
-      this._wd = null
-      this.dragging = false
-      this._speed = 0
 
-      // 注意不清 _lastTap：双击的第二次按下要保留第一次抬起的信息
-    },
-    onDown(e) {
-      const y = touchAxis(e, 'y')
-      if (!isFinite(y)) return
-      this.logRawOnce(e)
-      this.stopAnim() 
-      this.resetTouchState()
-      this._startY = y
-      this._lastY = y
-      this._startOff = this.topOff
-      this._moved = 0
-      this._downT = Date.now()
-      this._lastMoveAt = this._downT
-      if (this.locked) return
-      this.dragging = true
-      const self = this
-      this._wd = setTimeout(function () {
-        self.onUp()
-      }, WATCHDOG_MS)
-    },
-    onMove(e) {
-      const y = touchAxis(e, 'y')
-      if (!isFinite(y)) return
-      const d = Math.abs(y - this._startY)
-      if (d > this._moved) this._moved = d
-      if (this.locked || !this.dragging) return
-      const now = Date.now()
-      const dt = now - this._lastMoveAt
-      if (dt > 0) this._speed = (y - this._lastY) / dt
-      this._lastY = y
-      this._lastMoveAt = now
-      if (!this._dragRaf) {
-        const self = this
-        this._dragRaf = scheduleFrame(function () {
-          self.dragFrame()
-        })
-      }
-    },
-    onUp(e) {
-      if (this.locked) {
-        const dl = Date.now() - this._downT
-        if (this._moved <= TAP_SLOP && dl <= TAP_MAX_MS) this.onTap(e)
-        else this._lastTap = null
-        return
-      }
-      if (!this.dragging) return
-      const y = touchAxis(e, 'y')
-      if (isFinite(y)) this.applyDrag(y)
-      this.dragging = false
-      if (this._dragRaf) {
-        cancelFrame(this._dragRaf)
-        this._dragRaf = 0
-      }
-      if (this._wd) {
-        clearTimeout(this._wd)
-        this._wd = null
-      }
-      const dt = Date.now() - this._downT
-      if (this._moved <= TAP_SLOP && dt <= TAP_MAX_MS) {
-        this.onTap(e)
-        return
-      }
-
-      if (Math.abs(this._speed) > INERTIA_MIN) {
-        this._inertia = true
-        this._inertiaAt = Date.now()
-            const self = this
-        this._inertiaRaf = scheduleFrame(function () {
-          self.inertiaFrame()
-        })
-      } else {
-        this._speed = 0
-      }
-    },
-    onTap(e) {
-      if (!this.dblTap) return
-      const y = touchAxis(e, 'y')
-      const yy = isFinite(y) ? y : this._startY
-      const now = Date.now()
-      const last = this._lastTap
-      this._lastTap = { t: now, y: yy }
-      if (!last || !isFinite(yy)) return
-      if (now - last.t > DBL_MS) return
-      if (!isFinite(last.y) || Math.abs(yy - last.y) > DBL_SLOP) return
-      this._lastTap = null
-      const idx = this.lineAtY(yy)
-      log('lyric', '双击歌词 y=' + Math.round(yy) + ' off=' + Math.round(this.topOff) +
-        ' 行数=' + this.lines.length + ' 渲染=' + this.rowsView.length +
-        ' act=' + this.active + ' -> idx=' + idx)
-      if (idx >= 0) this.$emit('seekline', idx)
-    },
-    lineAtY(yPx) {
-      const rows = this.rowsAll
-      const n = rows.length
-      if (!n || !isFinite(yPx)) return -1
-      const t = yPx - this.topOff
-      if (t < 0) return -1
-      for (let k = 0; k < n; k++) {
-        const top = this.rowTop(k)
-        if (t < top) return -1
-        if (t < top + rows[k].h) return rows[k].i
-      }
-      return -1
-    },
-    logRawOnce(e) {
-      if (this._rawLogged) return
-      this._rawLogged = true
-      const pick = function (o) {
-        if (!o) return '-'
-        return [o.pageY, o.clientY, o.screenY, o.y].join('/')
-      }
-      const list = e && (e.changedTouches || e.touches || e.targetTouches)
-      const t = (list && (list[0] || list)) || e || {}
-      log('lyric', '坐标字段 pageY/clientY/screenY/y = ' + pick(t) +
-        ' off=' + Math.round(this.topOff))
-    }
   }
 }
 </script>

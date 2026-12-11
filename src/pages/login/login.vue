@@ -11,20 +11,20 @@
       <div class="main">
         <!-- ⚠ 控件区用 v-if 切换而非内联 display：实测内联 display 在这个运行时不生效
              （会渲染出 console.error 且两个面板同时显示）。 -->
-        <div class="cwrap">
+        <div class="cwrap" :style="cwrapStyle">
           <div class="pane" v-if="mode === 'qr'">
             <!-- 平台自带 <qrcode>（docs/posc-docs/app/ui/qrcode.md），只有 value/level/color 三个属性、无背景色，
                  所以外面套一层白底框留静默区；不套的话深色面板上扫不出来。 -->
-            <div class="qr-frame" v-if="qrUrl">
-              <qrcode class="qr-code" :value="qrUrl" level="Q" color="#000000" />
+            <div class="qr-frame" v-if="qrUrl" :style="qrBoxStyle">
+              <qrcode class="qr-code" :style="qrCodeStyle" :value="qrUrl" level="Q" color="#000000" />
             </div>
-            <div class="qph" v-else>
+            <div class="qph" v-else :style="qrBoxStyle">
               <text class="qphtx">{{ qrHint }}</text>
             </div>
           </div>
 
           <div class="pane" v-else>
-            <div class="form">
+            <div class="form" :style="formStyle">
               <div class="frow" @click="editPhone">
                 <text class="flabel">手机号</text>
                 <text class="fval" :style="phone ? valFilled : valEmpty">{{ phoneText }}</text>
@@ -81,6 +81,7 @@ import { loginAuthMixin } from './loginAuth.js'
 import { openTextEdit } from '../../core/platform/systemKeyboard.js'
 import { log } from '../../core/infra/log.js'
 import { pageFrameMixin } from '../../ui/mixins/frame.js'
+import { contentWidthPx, screenSize } from '../../core/platform/viewport.js'
 
 const POLL_MS = 2000
 const MAX_POLLS = 90 // 3 分钟不扫就停
@@ -111,6 +112,32 @@ export default {
   computed: {
     bgStyle() {
       return { backgroundColor: this.bg }
+    },
+
+    /* 几何按视口派生（px，内联）——本页是全应用唯一的纯 px 设计稿（1020×240 上 1:1），
+       写死的 580×229 在 A6 Pro（内容区 517）/ A7 上横向溢出、在 170/172 高的机型上二维码框下沿被裁。
+       S7 上算出来与设计稿完全一致：二维码 205、控件区 420×205、表单 400。 */
+    qrSide() {
+      const h = screenSize().h
+      return Math.max(120, Math.min(205, h - 2 * 12 - 4))
+    },
+    /* 控件区宽：设计 420；窄到装不下（sidebar 118 + 右侧信息列至少 200）时按内容区收 */
+    cwrapStyle() {
+      const c = contentWidthPx()
+      const w = Math.min(420, Math.max(120, c - 118 - 200))
+      return { width: Math.round(w) + 'px', height: (this.qrSide + 2) + 'px' }
+    },
+    qrBoxStyle() {
+      const s = this.qrSide
+      return { width: s + 'px', height: s + 'px' }
+    },
+    qrCodeStyle() {
+      const s = this.qrSide - 16
+      return { width: s + 'px', height: s + 'px' }
+    },
+    formStyle() {
+      const w = Math.min(400, Math.max(120, contentWidthPx() - 118 - 200))
+      return { width: Math.round(w) + 'px' }
     },
 
     rail() {

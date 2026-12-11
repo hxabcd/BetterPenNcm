@@ -72,9 +72,11 @@ export default {
   border-bottom-color: @line;
 }
 /* 可点标题区：整块顶栏高度都是点击区。flex:none + 不设宽度 → 由内容撑开；
-   右侧的 .ptb-fill 保证它不吃满整条顶栏 */
+   右侧的 .ptb-fill 保证它不吃满整条顶栏。max-width 给标题的 lines:1 一个确定宽度基准
+   （没有它，超长歌单名不会省略、会顶到右侧按钮） */
 .ptb-link {
   height: @topbar-h;
+  max-width: 72%;
   flex-direction: row;
   align-items: center;
 }
@@ -89,10 +91,15 @@ export default {
   color: @text;
   font-weight: bold;
   margin-right: 3vh;
+  /* 长标题（搜索关键词 / 歌单名）单行省略：没有 lines 时 <text> 默认自动折行，会把 15vh 的顶栏撑高 */
+  lines: 1;
+  text-overflow: ellipsis;
 }
 .ptb-sub {
   font-size: @fs-mute;
   color: @text-3;
+  lines: 1;
+  text-overflow: ellipsis;
 }
 .ptb-fill {
   flex: 1;

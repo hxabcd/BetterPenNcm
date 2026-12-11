@@ -4,7 +4,7 @@
 
     <div class="ac-body">
 
-      <div class="ac-card">
+      <div class="ac-card" :style="cardW">
         <div class="ac-avbox">
           <image v-if="avatar" class="ac-av" :src="avatar" resize="cover" />
         </div>
@@ -51,6 +51,7 @@ import { armMixin } from '../../ui/mixins/arm.js'
 import { pageBusMixin } from '../../ui/mixins/pagebus.js'
 
 import { pageFrameMixin } from '../../ui/mixins/frame.js'
+import { contentWidthPx, vh } from '../../core/platform/viewport.js'
 
 export default {
   name: 'account',
@@ -74,6 +75,11 @@ export default {
     /** 二次确认时按钮变主题色（内联样式覆盖 .ac-btn 的底色） */
     outStyle() {
       return this.isArmed('logout') ? { backgroundColor: this.accent.c } : { backgroundColor: TOK.panel2 }
+    },
+    /* 账号卡宽（px）：设计 172vh ≈ 内容区 43%，但 >100vh 的 vh 宽度会被平台截到 100vh（S7 413 → 240，
+       昵称/UID 列被压到只剩 25% 宽）。按内容区宽反推、封顶 172vh：S7 413 / X3 316 / A6 Pro 223 */
+    cardW() {
+      return { width: Math.round(Math.min(vh(172), contentWidthPx() * 0.43)) + 'px' }
     },
   },
   mounted() {
@@ -185,8 +191,8 @@ export default {
 <style lang="less" scoped>
 @import '../../styles/common.less';
 
-/* 横向三段：账号卡 | 统计 | 操作；内容区宽 400vh（1020/2.4 − 左栏 25vh），
-   6vh 左右内边距后按下面宽度分配，剩余全给操作列（flex:1） */
+/* 横向三段：账号卡 | 统计 | 操作；6vh 左右内边距后按下面宽度分配，剩余全给操作列（flex:1）。
+   账号卡宽由模板内联给（见 cardW）；这里只是 ≤100vh 的兜底 */
 .ac-body {
   flex: 1;
   flex-direction: row;
@@ -194,7 +200,7 @@ export default {
   padding: 4vh 6vh;
 }
 .ac-card {
-  width: 172vh;
+  width: 100vh;
   flex: none;
   flex-direction: row;
   align-items: center;
@@ -233,7 +239,7 @@ export default {
   margin-top: 1.4vh;
 }
 .ac-stats {
-  width: 108vh;
+  width: 100vh; /* 设计 108vh，>100vh 会被平台截到 100vh，直接写 100vh */
   flex: none;
   flex-direction: column;
   margin-left: 6vh;

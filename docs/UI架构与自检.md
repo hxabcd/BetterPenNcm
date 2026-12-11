@@ -13,6 +13,7 @@
 | `rail.js` | `railBack/railBtn/ICON` | 左栏槽位工厂与图标注册表 |
 | `paging.js` | `PAGE_*` 首屏批量、`AUTO_BATCH` 续批步长、`ROW_PX_*` 行高、`moreText` | 长列表渲染分片口径 |
 | `dlselect.js` | `selHas/selToggle/selAllPicked/selAllIds/selPicked`（选择集纯函数；下载文案/空间预检在 `services/player/download.js`） | 多选下载的选择集合运算 |
+| `cards.js` | `bigCardW()` / `smallCardW()` | 卡片宽度口径（固定尺寸、S7 基准换算成 vh）：首页大卡/小卡与本地下载三卡共用，避免各自按内容宽算导致宽屏压窄 |
 
 `src/ui/mixins/`：
 
@@ -33,7 +34,7 @@
 - 一个实例只绑一次主题：混了 `accentMixin` 就别再自己 `bindTheme`。
 - chrome 组件（PageShell / NavRail / PageTopbar 等）也混 `accentMixin`，不要再手写主题订阅。
 - `pageFrameMixin` 的 `rail` **必须在 computed**，不能放 methods：模板 `:rail="rail"` 编译成取字段（`get_field`），methods 会取到函数，NavRail 拿它 `slice` 会炸，整条左栏消失。
-- **播放页也用 page-shell**（2026-10-29 按设计稿重做、2026-10-30 调整；左栏 60px 样式已全局化到 NavRail）：`.psh-body` 里是控制区 `ControlPanel.vue`（480px）+ 子面板容器（480×240：`LyricBoard` / `CommentPanel` / `SeekPanel` / `SeekPanel` 内的 `TimerPanel`）。默认空面板（EmptyExtraPanel），三个切换键各自开合；`SeekPanel` 与 `TimerPanel` 是同一子面板内的两级页面（`seekView`）。子面板组件都不含 slot，所以页面级 `v-if` 整体切换安全；新增面板沿用同一约定（props/computed 驱动、提示走 `$emit('toast')`、不自上底色）。
+- **播放页也用 page-shell**（左栏样式已全局化到 NavRail）：`.psh-body` 里是控制区 `ControlPanel.vue` + 子面板容器 `SubPanel.vue`（按 `sub` 选 `LyricBoard` / `CommentPanel` / `SeekPanel`；`SeekPanel` → `TimerPanel` 是同一面板内的两级页面 `seekView`）。两列子面板与窄屏抽屉**共用同一份 `SubPanel`**，宽度按内容区宽分两档（`viewport.playerLayout()`，见 [`多机型适配.md`](多机型适配.md) §四）。默认空面板（EmptyExtraPanel），三个切换键各自开合。子面板组件都不含 slot，所以页面级 `v-if` 整体切换安全；新增面板沿用同一约定（props/computed 驱动、事件走 `$emit`、不自上底色、纵向尺寸用 vh）。歌词的触摸状态机（拖动/惯性/双击判定/缺 touchend 的看门狗）在 `components/player/lyricTouch.js`，窗口化排版与时钟在 `LyricBoard.vue`。
 - boot 一次性启动链的 Promise 回调不走 pageBus（它不是订阅）；index 的 boot 仍用模块级 live。
 
 ## 三、设计决定
@@ -115,7 +116,7 @@ python scripts/gen_icons.py --no-fetch --check
 
 ## 六、左栏（NavRail）与槽位几何
 
-左栏是全应用统一的一份（`components/NavRail.vue`，2026-10-30 起采用播放页设计稿：栏宽 25vh = 60px、键 48×48、圆角 12px、键底 `#242424`）；播放页也走 `PageShell`/`NavRail`，没有单独的左栏组件。
+左栏是全应用统一的一份（`components/NavRail.vue`，栏宽 25vh（S7 60px）、键 20vh 见方（S7 48px）、圆角 5vh、键底 `#242424`，全部 vh 所以任何机型高度都恰好排满）；播放页也走 `PageShell`/`NavRail`，没有单独的左栏组件。内容区宽 = 视口宽 − 左栏，是所有页面横向预算的起点（`viewport.contentWidthPx()`，见 [`多机型适配.md`](多机型适配.md)）。
 
 - 页面根节点 `<page-shell :rail="rail" @rail="onRail">`。**返回不在 PageShell 里处理**（组件内 `this.$page` 不可靠）：`@rail` 抛给页面，页面混 `pageFrameMixin` 后由它把 back 分派到 `onBack()`、上下文键分派到 `onRailKey()`
 - 第一个槽位永远是返回：主页 = 退出应用（退出前暂停播放），其余页 = `this.$page.finish()`

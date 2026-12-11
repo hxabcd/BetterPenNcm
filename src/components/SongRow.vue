@@ -269,8 +269,10 @@ export default {
   /* 歌名/别名让位时 VIP 不被压缩（保证溢出时仍可见） */
   flex-shrink: 0;
 }
+/* 歌手列：设计 104vh，但 >100vh 的 vh 宽度会被平台静默截到 100vh（S7 249.6 → 240）——
+   直接写 100vh，渲染结果与旧值相同、不再依赖截断；各机型内容区折合 ≥290vh，这列占不到一半 */
 .srow-ar {
-  width: 104vh;
+  width: 100vh;
   flex: none;
   font-size: @fs-dim;
   color: @text-2;

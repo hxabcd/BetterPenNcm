@@ -4,19 +4,19 @@
 
     <!-- 三张卡必须是 scroller 的直接子节点（不能包 wrapper，同首页 .idx-row） -->
     <scroller class="dlo-row" scroll-direction="horizontal" :show-scrollbar="false">
-      <div class="dlo-card dlo-pl" @click="openPl">
+      <div class="dlo-card dlo-pl" :style="cardW" @click="openPl">
         <image class="dlo-ico" :src="cico('dlpl')" />
         <div class="dlo-fill"></div>
         <text class="dlo-ct">歌单</text>
         <text class="dlo-sub">{{ plText }}</text>
       </div>
-      <div class="dlo-card dlo-ar" @click="openAr">
+      <div class="dlo-card dlo-ar" :style="cardW" @click="openAr">
         <image class="dlo-ico" :src="cico('dlar')" />
         <div class="dlo-fill"></div>
         <text class="dlo-ct">歌手</text>
         <text class="dlo-sub">{{ arText }}</text>
       </div>
-      <div class="dlo-card dlo-al" @click="openAl">
+      <div class="dlo-card dlo-al" :style="cardW" @click="openAl">
         <image class="dlo-ico" :src="cico('dlal')" />
         <div class="dlo-fill"></div>
         <text class="dlo-ct">专辑</text>
@@ -43,6 +43,7 @@ import { dlText, dlSig, dlApi } from '../../services/player/download.js'
 import { fmtSize } from '../../core/infra/format.js'
 import { isOffline } from '../../core/infra/net/status.js'
 import { log } from '../../core/infra/log.js'
+import { smallCardW } from '../../ui/cards.js'
 import { accentMixin } from '../../ui/mixins/accent.js'
 import { aIcon } from '../../assets/icons.js'
 import { toastMixin } from '../../ui/mixins/toast.js'
@@ -102,6 +103,12 @@ export default {
         // dl.finished = 未查看的已完成任务数，>0 时高亮提示去队列
         railBtn('queue', ICON.tasks, !!(this.dl && this.dl.finished > 0))
       ]
+    },
+
+    /* 三张卡固定为**首页小卡同尺寸**（口径见 ui/cards.js：61.25vh，S7 147px）。
+       不按内容区宽均分：宽屏会把卡拉大、窄屏压窄，文字空间随屏宽漂移 */
+    cardW() {
+      return { width: smallCardW() + 'px' }
     }
   },
   mounted() {
@@ -268,13 +275,13 @@ export default {
 @import '../../styles/common.less';
 
 /* 竖向预算：内容区 85vh；scroller 上下 6vh + 卡高 70vh = 82vh，留 3vh 余量。
-   卡宽 23% ≈ 219px：3×219 + 2×9.6 ≈ 676px，一屏刚好三张。 */
+   卡宽固定为首页小卡尺寸（模板内联给，见 cardW）；这里只是兜底 */
 .dlo-row {
   flex: 1;
   padding: 6vh 3vh;
 }
 .dlo-card {
-  width: 23%;
+  width: 61.25vh;
   height: 70vh;
   background-color: @panel;
   border-width: 1px;

@@ -384,13 +384,13 @@ export default {
 
 .cmp-bar {
   width: 100%;
-  height: 48px;
+  height: 20vh;
   flex: none;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding-left: 12px;
-  padding-right: 12px;
+  padding-left: 5vh;
+  padding-right: 5vh;
   border-bottom-width: 1px;
   border-bottom-style: solid;
   border-bottom-color: @line;
@@ -403,20 +403,20 @@ export default {
   align-items: flex-start;
 }
 .cmp-tt {
-  font-size: 24px;
+  font-size: 10vh;
   font-weight: bold;
   color: @text;
 }
 .cmp-cnt {
-  font-size: 14px;
+  font-size: 5.83vh;
   color: @text;
-  margin-left: 2px;
+  margin-left: 1vh;
 }
 
 .cmp-post {
   flex-direction: row;
   align-items: center;
-  padding: 6px;
+  padding: 2.5vh;
 }
 .cmp-pen {
   width: 10vh; 
@@ -435,13 +435,13 @@ export default {
 
 .cmp-sect {
   width: 95%; 
-  height: 24px;
+  height: 10vh;
   flex: none;
   flex-direction: row;
   align-items: center;
-  margin-left: 12px;
-  margin-top: 12px;
-  padding-left: 10px;
+  margin-left: 5vh;
+  margin-top: 5vh;
+  padding-left: 4.17vh;
 }
 .cmp-sect-t {
   font-size: 8.33vh; 
@@ -453,10 +453,10 @@ export default {
   width: 95%; 
   flex: none;
   flex-direction: column;
-  margin-left: 12px;
-  margin-top: 10px;
-  padding: 8px;
-  border-radius: 8px;
+  margin-left: 5vh;
+  margin-top: 4.17vh;
+  padding: 3.33vh;
+  border-radius: 3.33vh;
   background-color: @card-bg;
 }
 
@@ -473,18 +473,18 @@ export default {
 
 /* 头像 36 圆形：平台不认 border-radius:50%，写半径 18px；父级 overflow 裁成圆 */
 .cmp-avbox {
-  width: 36px;
-  height: 36px;
+  width: 15vh;
+  height: 15vh;
   flex: none;
-  border-radius: 18px;
+  border-radius: 7.5vh;
   background-color: @btn-bg;
   overflow: hidden;
   align-items: center;
   justify-content: center;
 }
 .cmp-av {
-  width: 36px;
-  height: 36px;
+  width: 15vh;
+  height: 15vh;
 }
 
 .cmp-nick {
@@ -493,36 +493,36 @@ export default {
   color: @text;
   lines: 1;
   text-overflow: ellipsis;
-  margin-left: 10px;
+  margin-left: 4.17vh;
 }
 
 .cmp-tw {
   width: 100%;
   flex: none;
   flex-direction: column;
-  margin-top: 6px;
-  padding-left: 4px;
-  padding-right: 4px;
+  margin-top: 2.5vh;
+  padding-left: 1.67vh;
+  padding-right: 1.67vh;
 }
 .cmp-tx {
   width: 100%;
-  font-size: 24px;
-  line-height: 29px;
+  font-size: 10vh;
+  line-height: 12.08vh;
   color: @text;
 }
 
 .cmp-st {
   width: 100%;
-  height: 28px;
+  height: 11.67vh;
   flex: none;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  margin-top: 6px;
-  padding-left: 8px;
-  padding-right: 8px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  margin-top: 2.5vh;
+  padding-left: 3.33vh;
+  padding-right: 3.33vh;
+  padding-top: 1.67vh;
+  padding-bottom: 1.67vh;
 }
 .cmp-date {
   font-size: 6.67vh; 
@@ -530,7 +530,7 @@ export default {
 }
 
 .cmp-like {
-  height: 28px;
+  height: 11.67vh;
   flex-direction: row;
   align-items: center;
 }
@@ -547,7 +547,7 @@ export default {
 
 .cmp-state {
   width: 100%;
-  height: 192px;
+  height: 80vh;
   flex: none;
   align-items: center;
   justify-content: center;
@@ -559,13 +559,13 @@ export default {
 
 .cmp-more {
   width: 95%; 
-  height: 36px;
+  height: 15vh;
   flex: none;
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  margin-left: 12px;
-  margin-top: 10px;
+  margin-left: 5vh;
+  margin-top: 4.17vh;
 }
 .cmp-more-t {
   font-size: 8.33vh; 
@@ -574,22 +574,22 @@ export default {
 
 .cmp-end {
   width: 95%; 
-  height: 36px;
+  height: 15vh;
   flex: none;
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  margin-left: 12px;
-  margin-top: 10px;
+  margin-left: 5vh;
+  margin-top: 4.17vh;
 }
 .cmp-end-t {
-  font-size: 14px;
+  font-size: 5.83vh;
   color: @text-3;
 }
 
 .cmp-pad {
   width: 100%;
-  height: 12px;
+  height: 5vh;
   flex: none;
 }
 </style>

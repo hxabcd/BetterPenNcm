@@ -92,20 +92,23 @@
 
 ## 四、UI 适配
 
+多机型几何规则（分档、`viewport.js` 接口、播放页各档实际值、各页面横向尺寸来源）的唯一说明在 [`多机型适配.md`](多机型适配.md)；本节只写 X3S 相关的结论。
+
 ### 4.1 视口几何的唯一真源
 
 `src/core/platform/viewport.js`：`screenSize()` / `vhPx()` / `vh()` / `contentWidthPx()` /
-`isNarrow()` / `fitColumns()` / `cardWidthPx()`。`services/player/layout.js` 与
-`ui/paging.js` 都从这里取，不再各写一份 `2.4px/vh`。
+`isNarrow()` / `tier()` / `playerLayout()` / `fitColumns()` / `cardWidthPx()`。`services/player/layout.js`
+只是它的转发层，页面不各写一份 `2.4px/vh`。
 
 **宽度一律用 px，不用百分比、也不直接用 >100vh 的 vh**（两条都是真机踩出来的）：
 - `>100vh` 的 vh 宽度会被平台静默截到 100vh；
 - 百分比基准是父容器内容盒，卡片自身还带 padding/边框/间距，累加会算过右沿
   —— 800 宽上「48% + 4×23%」把末卡挤出屏幕，滚到尽头只剩半张。
+- px 也不能写死：按 S7 写死的 480+480 在 X3S 内容区 736 上装不下，所有横向 px 由 `viewport.js` 按 C 推导。
 
 ### 4.2 自适应列数
 
-卡片网格不再写死列数：`fitColumns(minCardVh, gapVh, padVh, max)` 按内容区宽度反推，
+卡片网格不写死列数：`fitColumns(minCardVh, gapVh, padVh, max)` 按内容区宽度反推，
 S7（1020 宽）→ 4 列、X3S/X5（800 宽）→ 3 列；`cardWidthPx(cols)` 把剩余宽度均分成
 整数 px 交给 `PlaylistCard` / `AlbumCard` 的 `widthPx` prop（0 = 用 LESS 里的原值兜底）。
 用户手选列数时装不下也不溢出——卡变窄而已。
@@ -113,15 +116,15 @@ S7（1020 宽）→ 4 列、X3S/X5（800 宽）→ 3 列；`cardWidthPx(cols)` �
 
 ### 4.3 播放页与其它页面
 
-- **播放页**：三列 63.5+480+480 在 800 宽下装不下 → 控制区铺满 736px（左列 172 / 右列 564），
-  辅助面板改为右侧抽屉（560 宽、`subBg`、左圆角，点遮罩/再点同键收回），进页默认焦点态。
-  与 X5 同方案；实现见 `src/pages/player/player.vue`、`src/components/player/ControlPanel.vue`、
-  `src/services/player/layout.js` 的 `isNarrow()` / `vhPx()`。
+- **播放页**：X3S 内容区 736 < 960 → 抽屉模式：控制区铺满 736px（左列 169 / 右列 400，整组居中），
+  辅助面板为右侧抽屉（559 宽、`subBg`、左圆角，露出 177px 点遮罩收回），进页默认收起。
+  实现见 `src/pages/player/player.vue`、`src/components/player/ControlPanel.vue`，几何来自
+  `core/platform/viewport.js` 的 `playerLayout()`。
 - **其它页面**：布局全部基于 vh/百分比，随 800×254 自动缩放；2026-11-22 逐页截图核对
   index / settings / account / login / storage / setdl / setlook / downloads / dlplaylists /
   dlalbums / dlartists / dlqueue / queue / playeropts / playlists，均无溢出裁切。
-- `isNarrow()` 判定：env 优先 `screenWidth/screenHeight`，其次 `deviceWidth/deviceHeight`；
-  宽度 ≤900 时页面高按 254、`1vh=2.54px`。S7（1020）走原值 2.4px，行为不变。
+- env 取值：X3S 的 `$falcon.env` 只有面板 `deviceWidth/deviceHeight`（800×480）；`screenSize()` 在
+  `screenWidth/screenHeight` 缺失时退到面板值并按「800 宽一族页面高封顶 254」修正，得到 800×254。
 
 ## 五、构建与装机
 
@@ -193,9 +196,8 @@ devctl --device x3s capture /tmp/x3s.png
 - **X5**：同一份 JS、装另一个 ABI 变体的包（`glibc-s`），见 [`X5适配.md`](X5适配.md)。
 - **本机（`glibc-x`）装包验证**：`libs/` 平铺能否被 PMS 原样保留、随机后缀规则、`dlopen` 是否命中
   包内库——三项都还没在 X3S 真机上核对（[`PStore式机型适配.md`](archive/PStore式机型适配.md) §8.0 G1/G3/G4）。
-- **抽屉 560 宽下的面板几何**：歌词折行宽与定时播放的键行改为按 `player.vue` 的 `panelW` 反推
-  （`lyricTextW`、`.tm-body` 的 12px padding + 子块 100%/flex），560 上应无右侧空白列；
-  这段的观感与点击命中未在真机/模拟器上回归。
+- **抽屉 559 宽下的面板几何**：歌词折行宽与定时播放的键行按 `player.vue` 的 `panelW` 反推
+  （`lyricTextW`、`.tm-body` 的 padding + 子块 100%/flex），观感与点击命中未在真机/模拟器上回归。
 
 ### 机型适配层（未实施）
 

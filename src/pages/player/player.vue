@@ -17,12 +17,14 @@
         @sub="toggleSub"
       />
 
-      <!-- S7：常驻子面板 480×240，底色 subBg + 左侧 5vh 圆角（设计稿 SubPanel 槽位）。
-           三个切换键各自开合：已打开的面板再点同一个键 → 关闭回空面板。
-           进度控制（SeekPanel）内含定时播放子页：seek → timer 是同一面板内的两级页面。 -->
+      <!-- 两列（S7 及更宽）：常驻子面板铺满「控制区之外」的内容区，底色 subBg + 左侧 5vh 圆角。
+           三个切换键各自开合（已打开的面板再点同一个键 → 关闭回空面板）；
+           面板内容与事件在 components/player/SubPanel.vue，两列与抽屉共用同一份。 -->
       <div v-if="!narrow" class="ply-sub" :style="{ width: panelW + 'px' }">
-        <lyric-board
-          v-if="sub === 'lyric' && lyricOn"
+        <sub-panel
+          :sub="sub"
+          :seek-view="seekView"
+          :lyric-on="lyricOn"
           :lines="lines"
           :show-trans="showTrans"
           :full="lyricFull"
@@ -32,28 +34,22 @@
           :anim="lyricAnim"
           :empty-text="lyricHint"
           :panel-w="panelW"
-          @seekline="onSeekLine"
-        />
-        <div class="ply-off" v-else-if="sub === 'lyric'">
-          <text class="ply-off-t">歌词已关闭</text>
-        </div>
-        <comment-panel v-else-if="sub === 'comment'" :song-id="curId" @toast="showToast" />
-        <seek-panel
-          v-else-if="sub === 'seek' && seekView === 'seek'"
+          :song-id="curId"
           :st="st"
-          :panel-w="panelW"
+          @seekline="onSeekLine"
+          @toast="showToast"
           @seek="onSeekTo"
           @timer="openTimer"
           @close="closePanel"
+          @back="timerBack"
         />
-        <timer-panel v-else-if="sub === 'seek'" @back="timerBack" @toast="showToast" />
 
       </div>
 
-      <!-- 窄屏族（X3S/X5，视口 800×254）：辅助面板 = 右侧抽屉浮层（.ply-main 是定位基准，
-           遮罩只盖控制区、不盖左栏 —— 左栏在 .psh-body 里、本页内容区之外）。sub='' 时不渲染浮层。
-           抽屉比 S7 子面板宽（panelW：窄屏 560），面板内部各块用百分比/100% 自适应。
-           ⚠ 下面的面板块与 .ply-sub 内的完全一致，改面板 props/事件两处同步。 -->
+      <!-- 抽屉模式（内容区 < 960：X3 系 800、A6 Pro 560、A7 640、X7 960×266、X7 Pro 936×280）：
+           辅助面板 = 右侧抽屉浮层（.ply-main 是定位基准，遮罩只盖控制区、不盖左栏 —— 左栏在 .psh-body 里、
+           本页内容区之外）。sub='' 时不渲染浮层。抽屉宽 = 内容区的 76%（封顶 560），
+           露出的一窄条给两个透明键，面板内容用 SubPanel（与两列子面板同一份）。 -->
       <div v-if="narrow && sub" class="ply-scrim" @click="closePanel"></div>
 
       <!-- 抽屉左侧露出的窄条上放两个透明图标键：播放/暂停、返回（= 收起抽屉）。
@@ -68,8 +64,10 @@
         </div>
       </div>
       <div v-if="narrow && sub" class="ply-drawer" :style="{ width: panelW + 'px' }">
-        <lyric-board
-          v-if="sub === 'lyric' && lyricOn"
+        <sub-panel
+          :sub="sub"
+          :seek-view="seekView"
+          :lyric-on="lyricOn"
           :lines="lines"
           :show-trans="showTrans"
           :full="lyricFull"
@@ -79,21 +77,15 @@
           :anim="lyricAnim"
           :empty-text="lyricHint"
           :panel-w="panelW"
-          @seekline="onSeekLine"
-        />
-        <div class="ply-off" v-else-if="sub === 'lyric'">
-          <text class="ply-off-t">歌词已关闭</text>
-        </div>
-        <comment-panel v-else-if="sub === 'comment'" :song-id="curId" @toast="showToast" />
-        <seek-panel
-          v-else-if="sub === 'seek' && seekView === 'seek'"
+          :song-id="curId"
           :st="st"
-          :panel-w="panelW"
+          @seekline="onSeekLine"
+          @toast="showToast"
           @seek="onSeekTo"
           @timer="openTimer"
           @close="closePanel"
+          @back="timerBack"
         />
-        <timer-panel v-else-if="sub === 'seek'" @back="timerBack" @toast="showToast" />
       </div>
     </div>
 
@@ -105,10 +97,7 @@
 
 import PageShell from '../../components/PageShell.vue'
 import ControlPanel from '../../components/player/ControlPanel.vue'
-import LyricBoard from '../../components/player/LyricBoard.vue'
-import CommentPanel from '../../components/player/CommentPanel.vue'
-import TimerPanel from '../../components/player/TimerPanel.vue'
-import SeekPanel from '../../components/player/SeekPanel.vue'
+import SubPanel from '../../components/player/SubPanel.vue'
 import HintToast from '../../components/HintToast.vue'
 import { ICON } from '../../assets/icons.js'
 import { railBack, railBtn } from '../../ui/rail.js'
@@ -127,31 +116,28 @@ import { pageFrameMixin } from '../../ui/mixins/frame.js'
 import { HOLD_SWALLOW_MS } from '../../ui/mixins/arm.js'
 import { bindPageVis } from '../../ui/vis.js'
 import { log } from '../../core/infra/log.js'
-import { isNarrow } from '../../services/player/layout.js'
+import { playerLayout } from '../../core/platform/viewport.js'
 
 export default {
   name: 'player',
   components: {
     'page-shell': PageShell,
     'control-panel': ControlPanel,
-    'lyric-board': LyricBoard,
-    'comment-panel': CommentPanel,
-    'timer-panel': TimerPanel,
-    'seek-panel': SeekPanel,
+    'sub-panel': SubPanel,
     'hint-toast': HintToast
   },
   mixins: [toastMixin, pageFrameMixin],
   data() {
 
-    // 窄屏族（X3S/X5，800×254）装不下三列：控制区铺满整页，辅助面板改走右侧抽屉
-    const narrow = isNarrow()
+    // 布局档由 viewport.playerLayout() 按内容区宽决定（两列 / 抽屉），全部 px 也在那里算
+    const lay = playerLayout()
     return {
       ICON: ICON,
-      narrow: narrow,
+      narrow: lay.narrow,
 
-      /* 辅助面板宽度（px）：S7 与子面板同宽 480；窄屏抽屉更宽（内容区 736 里给到 560，
-         留出左侧约 176px 露出控制区，点遮罩即可收回）。面板内部各块用百分比/100% 自适应 */
-      panelW: narrow ? 560 : 480,
+      /* 辅助面板宽度（px）：两列模式 = 内容区 − 控制区（S7 恰 480，X7 Pro 等更宽屏自动变宽）；
+         抽屉模式 = 内容区的 76% 封顶 560（留出左侧露条点遮罩收回）。面板内部各块用百分比/100% 自适应 */
+      panelW: lay.panelW,
       st: player.state(),
       lines: [],
       lyricHint: '暂无歌词',
@@ -164,7 +150,7 @@ export default {
       lyricWord: true, // 逐字歌词（无 YRC 自动回退逐行）
       lyricAnim: true, // 歌词动画（关闭 = 全部瞬时）
       likeOn: false, // 当前曲目是否已喜欢（收藏到「我喜欢的音乐」）
-      sub: narrow ? '' : 'lyric', // 子面板：S7 默认开歌词；窄屏默认收起（'' = 抽屉关闭）
+      sub: lay.narrow ? '' : 'lyric', // 子面板：S7 默认开歌词；抽屉模式默认收起（'' = 抽屉关闭）
       seekView: 'seek', // seek 面板内部页面：seek（进度控制）/ timer（定时播放三态）
       timerOn: false // 定时播放是否在跑（只用于到点提示的边沿判定）
     }
@@ -550,15 +536,5 @@ export default {
   border-top-left-radius: 5vh; /* 12px（X3S 2.54px/vh 时 ≈12.7px） */
   border-bottom-left-radius: 5vh;
   overflow: hidden;
-}
-
-.ply-off {
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-}
-.ply-off-t {
-  font-size: 7vh;
-  color: @text-3;
 }
 </style>

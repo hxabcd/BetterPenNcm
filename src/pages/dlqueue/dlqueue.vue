@@ -6,7 +6,7 @@
       <div class="dlq-row" v-if="tasks.active">
         <image class="dlq-ico" :src="ICON.download" />
         <text class="dlq-nm">{{ tasks.active.name || ('歌曲 ' + tasks.active.id) }}</text>
-        <text class="dlq-st">{{ activeText(tasks.active) }}</text>
+        <text class="dlq-st" :style="stStyle">{{ activeText(tasks.active) }}</text>
         <div class="dlq-x" @click="onCancel(tasks.active)">
           <image class="dlq-x-ico" :src="ICON.stop" />
         </div>
@@ -16,7 +16,7 @@
       <div class="dlq-row" v-for="t in waiting" :key="'w' + t.id">
         <image class="dlq-ico" :src="ICON.seek" />
         <text class="dlq-nm">{{ t.name || ('歌曲 ' + t.id) }}</text>
-        <text class="dlq-st">排队中</text>
+        <text class="dlq-st" :style="stStyle">排队中</text>
         <div class="dlq-x" @click="onCancel(t)">
           <image class="dlq-x-ico" :src="ICON.stop" />
         </div>
@@ -61,6 +61,7 @@ import { toastMixin } from '../../ui/mixins/toast.js'
 import { armMixin } from '../../ui/mixins/arm.js'
 import { pageFrameMixin } from '../../ui/mixins/frame.js'
 import { moreText } from '../../ui/paging.js'
+import { contentWidthPx, vh } from '../../core/platform/viewport.js'
 
 const EMPTY = { active: null, waiting: [], finished: [] }
 // 排队中首屏 + 每次展开（与进行中/已完成合计控制在平台 ≤50 行内）
@@ -124,6 +125,17 @@ export default {
 
     /* 左栏「取消全部」键：未按下是深色键底、按下是实心固定红（TOK.danger）—— 两种底都用白版图标。
        行内取消按钮没有待确认态（单击即取消），同样是白版 ICON.stop + 次级面底。 */
+
+    /* 状态列宽（px）：设计 165vh ≈ 内容区 41%，但 >100vh 的 vh 宽度会被平台截到 100vh（S7 396 → 240，
+       失败原因看不全）。按内容区宽反推、封顶 165vh：S7 394 / X3 302 / A6 Pro 212 */
+    stW() {
+      return Math.round(Math.min(vh(165), contentWidthPx() * 0.41)) + 'px'
+    },
+
+    /* 进行中 / 排队中的状态列（无状态色） */
+    stStyle() {
+      return { width: this.stW }
+    },
     rail() {
       return [
         railBack(),
@@ -193,12 +205,13 @@ export default {
       return '已取消'
     },
 
-    /** 状态文字颜色（内联 style —— 平台不支持 .a.b 复合选择器） */
+    /** 状态文字颜色 + 列宽（内联 style —— 平台不支持 .a.b 复合选择器，也不认 :style 数组，只能合成一个对象） */
     stateStyle(st) {
-      if (st === 'done') return { color: TOK.ok }
+      const w = this.stW
+      if (st === 'done') return { color: TOK.ok, width: w }
       // 失败色用主题色浅色（原 @accent-2）
-      if (st === 'failed') return { color: this.accent.light } 
-      return { color: TOK.text3 }
+      if (st === 'failed') return { color: this.accent.light, width: w }
+      return { color: TOK.text3, width: w }
     },
 
     /* 行内取消按钮：**单击即取消、不做二次确认** —— 目标只有这一首，误触代价是重新点一次下载
@@ -273,9 +286,9 @@ export default {
   /* 书面值是默认（红）主题；运行时由模板内联 style 给当前主题色 */
   color: @accent-2; 
 }
-/* 状态列：固定宽度 + 省略号（失败原因可能较长） */
+/* 状态列：定宽 + 省略号（失败原因可能较长）。宽度由模板内联给（见 stW），这里只是兜底 */
 .dlq-st {
-  width: 165vh;
+  width: 100vh;
   flex: none;
   font-size: @fs-mute;
   color: @text-3;

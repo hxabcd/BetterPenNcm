@@ -123,7 +123,9 @@ export default {
   position: absolute;
   left: 1.4vh;
   bottom: 24vh;
-  width: 76vh;
+  /* 面板宽 84vh（旧 76vh 装不下最长选项「添加到本地索引」：3+3 padding + 8 图标 + 2.4 间距
+     + 7 字 × 8.5vh = 75.9vh > 内宽 71.2vh，文字画到遮罩上）。仍 <100vh，不会被平台截断 */
+  width: 84vh;
   background-color: @surface-4;
   border-radius: @radius;
   border-width: 1px;
@@ -139,7 +141,7 @@ export default {
 }
 
 /* 选项行：14vh ≈ 34px 高（11vh 在小屏上太难点）。
-   面板宽 76vh ≈ 182px，容得下「添加到本地索引」6 个加粗汉字 + 图标。 */
+   面板宽 84vh ≈ 202px，容得下「添加到本地索引」6 个加粗汉字 + 图标。 */
 .cs-opt {
   height: 14vh;
   border-radius: 1.8vh;
@@ -159,6 +161,8 @@ export default {
   font-size: @fs-strong;
   color: @text-2;
   lines: 1;
+  text-overflow: ellipsis;
+  flex: 1;
 }
 .cs-cols {
   flex-direction: row;

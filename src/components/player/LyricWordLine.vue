@@ -94,24 +94,25 @@ export default {
 }
 
 /* 三种字状态各一个完整类（平台只认单类名）；w-past 与 w-cur 同位移同缩放：唱过的字保持抬起不落下，
-   切类时 transform 没有差值 → 不产生回落动画 */
+   切类时 transform 没有差值 → 不产生回落动画。
+   行高 13vh 与字号 10.83vh 同基准（旧值 31.2px 只在 1vh=2.4 成立，与 lyriclayout.js 的 MAIN_LH 成对维护） */
 .w-future {
   font-size: 10.83vh;
-  line-height: 31.2px;
+  line-height: 13vh;
   font-weight: bold;
   transform: translateY(0px) scale(1);
   transition: transform 120ms ease-out;
 }
 .w-past {
   font-size: 10.83vh;
-  line-height: 31.2px;
+  line-height: 13vh;
   font-weight: bold;
   transform: translateY(-1.5px) scale(1.02);
   transition: transform 120ms ease-out;
 }
 .w-cur {
   font-size: 10.83vh;
-  line-height: 31.2px;
+  line-height: 13vh;
   font-weight: bold;
   transform: translateY(-1.5px) scale(1.02);
   transition: transform 120ms ease-out;

@@ -70,13 +70,14 @@
 <script>
 
 // 宽度一律写 px：平台会把 >100vh 的宽度静默截到 100vh
-// 平台只认单类名选择器 → 机型分支（X3S/X5 视口 800×254）只能靠内联 :style 覆盖 class 值
+// 平台只认单类名选择器 → 机型分支（视口几何）只能靠内联 :style 覆盖 class 值；
+// 所有横向 px 来自 core/platform/viewport.js 的 playerLayout()，这里不写字面量
 
 import { TOK } from '../../ui/tokens.js'
 import { ICON } from '../../assets/icons.js'
 import { accentMixin } from '../../ui/mixins/accent.js'
 import { fmtDur } from '../../core/infra/format.js'
-import { isNarrow } from '../../services/player/layout.js'
+import { playerLayout } from '../../core/platform/viewport.js'
 
 export default {
   name: 'ControlPanel',
@@ -96,31 +97,33 @@ export default {
   },
   data() {
 
-    return { ICON: ICON, narrow: isNarrow() }
+    return { ICON: ICON, lay: playerLayout() }
   },
   computed: {
     cur() {
       return this.st.cur || {}
     },
 
+    // 控制区宽：两列模式 ≤480（S7 恰 480），抽屉模式 = 内容区铺满
     wMain() {
-      return this.narrow ? '736px' : '480px'
+      return this.lay.ctrlW + 'px'
     },
 
-    // 左列要装下 63.33vh 的封面（X3S 1vh=2.54px 时约 161px）
+    // 左列要装下封面 63.33vh + 两侧各 1.67vh 留白 = 66.67vh（S7 160 / X7 Pro 187）
     wLeft() {
-      return this.narrow ? '172px' : '160px'
+      return this.lay.leftW + 'px'
     },
 
-    // 窄屏不跟着 736 铺开：铺到 564 会把标题行、进度条、控制键拉得很散（真机反馈「空间要聚集在中间」），
-    // 封顶 400px，由 .cp 的 justify-content:center 整组居中
+    // 右列 = 控制区 − 左列；抽屉模式封顶 400（铺到更宽会把标题行、进度条、控制键拉得很散，
+    // 真机反馈「空间要聚集在中间」），整组由 .cp 的 justify-content:center 居中
     wRight() {
-      return this.narrow ? '400px' : '320px'
+      return this.lay.rightW + 'px'
     },
 
-    // 五个键是一组紧凑控件，恒按设计稿 320px 排（不跟右列拉宽）：320 − 12 padding − 272 键宽 → 4 段 9px 间距
+    // 五个键是一组紧凑控件，恒按设计稿 320px 排（不跟右列拉宽）：320 − 12 padding − 272 键宽 → 4 段 9px 间距；
+    // 右列不足 320（A6 Pro 560 宽）时跟着收，键距由 space-between 自动压缩
     controlsStyle() {
-      return { width: '320px', alignSelf: 'center' }
+      return { width: this.lay.controlsW + 'px', alignSelf: 'center' }
     },
     titleText() {
       return this.cur.name || '未在播放'

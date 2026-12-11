@@ -460,8 +460,9 @@ export default {
   text-overflow: ellipsis;
   padding-right: 3vh;
 }
+/* 歌手列：设计 104vh，但 >100vh 的宽度会被平台静默截到 100vh（与 SongRow 同口径，直接写 100vh） */
 .qu-ar {
-  width: 104vh;
+  width: 100vh;
   flex: none;
   font-size: @fs-dim;
   color: @text-2;

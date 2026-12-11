@@ -278,8 +278,10 @@ export default {
 <style lang="less" scoped>
 @import '../../styles/common.less';
 
-/* 铺满父级的 480×240（底色与左侧圆角由父级给，这里不上底）。
-   overflow:hidden 兜住子元素的 1px 渲染误差，不让它溢到隔壁控制区 */
+/* 铺满父级的子面板（底色与左侧圆角由父级给，这里不上底）。
+   overflow:hidden 兜住子元素的 1px 渲染误差，不让它溢到隔壁控制区。
+   ⚠ 纵向尺寸全部 vh（S7 上 1vh=2.4px，与旧 px 值逐一相等）：旧值写死 px 合计 240 高，
+   在 170/172 高的机型上第二行预设（1h / 2h / 自定义）与键盘末行整个被裁掉 */
 .tm {
   width: 100%;
   height: 100%;
@@ -287,15 +289,15 @@ export default {
   overflow: hidden;
 }
 
-/* 顶栏 48px */
+/* 顶栏 20vh（S7 48px）：左「返回」；右侧「播完整首」复选框 */
 .tm-top {
-  height: 48px;
+  height: 20vh;
   flex: none;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding-left: 12px;
-  padding-right: 12px;
+  padding-left: 5vh;
+  padding-right: 5vh;
   border-bottom-width: 1px;
   border-bottom-style: solid;
   border-bottom-color: @line;
@@ -304,207 +306,207 @@ export default {
 .tm-back {
   flex-direction: row;
   align-items: center;
-  padding: 6px;
+  padding: 2.5vh;
 }
 .tm-back-ico {
-  width: 24px;
-  height: 24px;
-  margin-right: 4px;
+  width: 10vh;
+  height: 10vh;
+  margin-right: 1.67vh;
 }
 .tm-back-t {
-  font-size: 20px;
+  font-size: 8.33vh;
   color: @text;
 }
 
 .tm-keep {
   flex-direction: row;
   align-items: center;
-  padding: 6px;
+  padding: 2.5vh;
 }
 .tm-chk {
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
+  width: 10vh;
+  height: 10vh;
+  border-radius: 3.33vh;
   align-items: center;
   justify-content: center;
 }
 .tm-chk-ico {
-  width: 16px;
-  height: 16px;
+  width: 6.67vh;
+  height: 6.67vh;
 }
 .tm-keep-t {
-  font-size: 20px;
+  font-size: 8.33vh;
   color: @text;
-  margin-left: 4px;
+  margin-left: 1.67vh;
 }
 
-/* 内容区：顶栏之外整块；三态各自摆一块内容盒，四边 12px 内边距由本节点给（子块一律 100%） */
+/* 内容区：顶栏之外整块；三态各自摆一块内容盒，四边 5vh 内边距由本节点给（子块一律 100%） */
 .tm-body {
   width: 100%;
   flex: 1;
   flex-direction: column;
-  padding: 12px;
+  padding: 5vh;
 }
 
-/* 一、选时长：两行 78 + 行距 12；三个键等分整行（456 上均分出来仍是设计稿的 144） */
+/* 一、选时长：两行 32.5vh + 行距 5vh = 70vh；三个键等分整行（S7 456 上均分出来仍是设计稿的 144） */
 .tm-presets {
   width: 100%; 
-  height: 168px;
+  height: 70vh;
   flex-direction: column;
 }
 .tm-prow {
   width: 100%;
-  height: 78px;
+  height: 32.5vh;
   flex-direction: row;
 }
 .tm-prow2 {
   width: 100%;
-  height: 78px;
+  height: 32.5vh;
   flex-direction: row;
-  margin-top: 12px;
+  margin-top: 5vh;
 }
 .tm-pbtn {
   flex: 1;
-  height: 78px;
-  border-radius: 10px;
+  height: 32.5vh;
+  border-radius: 4.17vh;
   background-color: @card-bg;
   align-items: center;
   justify-content: center;
-  margin-right: 12px;
+  margin-right: 5vh;
 }
 
 /* 行尾键独立类名（末尾不留 margin，否则整行左偏；平台不支持 :last-child） */
 .tm-pbtn-end {
   flex: 1;
-  height: 78px;
-  border-radius: 10px;
+  height: 32.5vh;
+  border-radius: 4.17vh;
   background-color: @card-bg;
   align-items: center;
   justify-content: center;
 }
 .tm-pbtn-t {
-  font-size: 24px;
+  font-size: 10vh;
   color: @text;
 }
 
-/* 二、倒计时：状态区 132（文字组垂直居中）+ 操作区 36 */
+/* 二、倒计时：状态区 55vh（文字组垂直居中）+ 操作区 15vh = 70vh */
 .tm-timer {
   width: 100%; 
-  height: 168px;
+  height: 70vh;
   flex-direction: column;
 }
 .tm-status {
   width: 100%; 
-  height: 132px;
+  height: 55vh;
   flex: none;
   align-items: center;
   justify-content: center;
 }
 .tm-count {
-  font-size: 48px;
+  font-size: 20vh;
   font-weight: bold;
   color: @text;
-  /* 行高 58px：设计稿倒计时文字框 h58（时间轴 27.5 → 85.5 由状态区垂直居中得） */
-  line-height: 58px;
+  /* 行高 24.17vh：设计稿倒计时文字框 h58 */
+  line-height: 24.17vh;
 }
 .tm-until {
-  font-size: 16px;
+  font-size: 6.67vh;
   color: @text-2;
-  line-height: 19px;
+  line-height: 7.92vh;
 }
 .tm-ctl {
   width: 100%; 
-  height: 36px;
+  height: 15vh;
   flex: none;
   flex-direction: row;
   align-items: center;
   justify-content: center;
 }
 .tm-stop {
-  width: 96px;
-  height: 36px;
-  border-radius: 10px;
+  width: 40vh;
+  height: 15vh;
+  border-radius: 4.17vh;
   background-color: @card-bg;
   align-items: center;
   justify-content: center;
 }
 .tm-stop-ico {
-  width: 24px;
-  height: 24px;
+  width: 10vh;
+  height: 10vh;
 }
 
-/* 三、自定义：左状态撑满剩余宽 + 右键盘 245×168，间距 10。
-   键盘保持设计稿宽度：数字键 79×39 拉宽会变形 */
+/* 三、自定义：左状态撑满剩余宽 + 右键盘（宽按 panelW 定 px，见 .tm-kb），间距 4.17vh。
+   键盘保持设计稿宽度：数字键拉宽会变形 */
 .tm-custom {
   width: 100%; 
-  height: 168px;
+  height: 70vh;
   flex-direction: row;
 }
 .tm-cstatus {
   flex: 1;
-  height: 168px;
+  height: 70vh;
   align-items: center;
   justify-content: center;
 }
 .tm-ctime {
   width: 100%;
-  height: 137px;
+  height: 57vh;
   flex: none;
   align-items: center;
   justify-content: center;
 }
 .tm-cnum {
-  font-size: 48px;
+  font-size: 20vh;
   font-weight: bold;
   color: @text;
-  line-height: 58px;
+  line-height: 24.17vh;
 }
 .tm-cmin {
-  font-size: 16px;
+  font-size: 6.67vh;
   color: @text-3;
-  line-height: 19px;
+  line-height: 7.92vh;
 }
 .tm-cuntil {
-  font-size: 16px;
+  font-size: 6.67vh;
   color: @text-2;
-  line-height: 19px;
+  line-height: 7.92vh;
 }
 .tm-kb {
   width: 245px;
-  height: 168px;
+  height: 70vh;
   flex: none;
-  margin-left: 10px;
+  margin-left: 4.17vh;
   flex-direction: column;
 }
 
-/* 前 3 行各留 4px 行距；最后一行（退格/0/确认）用不带 margin 的类 */
+/* 前 3 行各留 1.67vh 行距；最后一行（退格/0/确认）用不带 margin 的类 */
 .tm-krow {
-  height: 39px;
+  height: 16.25vh;
   flex: none;
   flex-direction: row;
-  margin-bottom: 4px;
+  margin-bottom: 1.67vh;
 }
 .tm-krow-end {
-  height: 39px;
+  height: 16.25vh;
   flex: none;
   flex-direction: row;
 }
 
-/* 键 79×39；行内间距由模板的 keyStyle 给 margin-right（4px） */
+/* 键 79 宽 × 16.25vh 高；行内间距由模板的 keyStyle 给 margin-right */
 .tm-key {
   width: 79px;
-  height: 39px;
-  border-radius: 10px;
+  height: 16.25vh;
+  border-radius: 4.17vh;
   background-color: @card-bg;
   align-items: center;
   justify-content: center;
 }
 .tm-keyt {
-  font-size: 24px;
+  font-size: 10vh;
   color: @text;
 }
 .tm-keyico {
-  width: 24px;
-  height: 24px;
+  width: 10vh;
+  height: 10vh;
 }
 </style>

@@ -2,19 +2,17 @@ import { dlText as dlBarText } from '../../services/player/download.js';
 import { ensureCover, BIG_COVER } from '../../services/cover/cover.js';
 import { coverPair, glowGradient } from '../../services/cover/color.js';
 import { log } from '../../core/infra/log.js';
+import { bigCardW, smallCardW } from '../../ui/cards.js';
 
 export const nowCardMixin = {
   computed: {
-    // 五张卡的**定宽（px）**，两机型完全一致。不能写百分比：percent 基准是 scroller 内容盒，
-    // 卡片自身还有 padding/边框/间距，会算过右沿；更关键是百分比随机型漂移。也不能写 vh：
-    // 平台把任何 >100vh 的 vh **宽度**静默截到 100vh（当前播放卡 530px 在 X3S 上 ≈ 209vh）。
-    // 取值以窄的 X3S 为基准反推（S7 更宽 → 只会在末尾多露一点，不会挤）：大卡 480、小卡 169。
-    // 改这两个数前先按 720 / 946 两条可用宽预算重算首屏露几张。
+    /* 固定宽度（px），口径见 ui/cards.js：大卡 186vh（S7 446px）、小卡 61.25vh（S7 147px）。
+       不按内容区宽缩放（宽屏会把卡压窄、文字空间变小）；一屏露出几张由屏宽自然决定。 */
     nowW() {
-      return 480;
+      return bigCardW()
     },
     cardW() {
-      return 169;
+      return smallCardW()
     },
     // 「正在播放」卡的静态柔光渐变：形状/方向写死在 cover/color.js 的 GLOW_DEG / GLOW_STOPS，
     // 只有颜色随封面走（播放中取封面主色 + 次色，单色系只取主色）；未播放/取不到时回落主题色。

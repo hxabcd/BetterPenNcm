@@ -74,10 +74,11 @@ import { touchAxis } from '../../core/platform/touch.js'
 import { fmtDur } from '../../core/infra/format.js'
 import { accentMixin } from '../../ui/mixins/accent.js'
 import { ICON } from '../../assets/icons.js'
+import { vh } from '../../core/platform/viewport.js'
 
-/* 可拖线宽 = 面板宽 − 内容区左右 padding 12×2。拖动比例、填充宽、手柄位置都用它做 px 反推
+/* 可拖线宽 = 面板宽 − 内容区左右 padding（.skp-body 的 5vh × 2，按机型换算）。拖动比例、填充宽、手柄位置都用它做 px 反推
    （fillStyle / knobStyle / onMove），样式侧统一写 100%（.skp-body 已扣 padding），两者等价 */
-const BODY_PAD = 24
+const BODY_PAD = vh(10)
 
 /* 拖动看门狗(ms)：部分固件不发 touchend（LyricBoard.vue 同样 60s 兜底）。拖动状态不复位的话
    进度显示会冻在拖到的位置、不再跟歌走 —— 超时按一次「松手」收尾。60s 足够长，正常操作打不断 */
@@ -226,15 +227,16 @@ export default {
   flex-direction: column;
 }
 
-/* 顶栏 h48：底边 1px 分割线；左标题可点、右定时播放入口 */
+/* 顶栏 20vh（S7 48px）：底边 1px 分割线；左标题可点、右定时播放入口。
+   纵向全部用 vh：旧值写死 px（48/64/28/56…合计 240），在 170/172 高的机型上 ±秒键行整个被裁 */
 .skp-bar {
   width: 100%;
-  height: 48px;
+  height: 20vh;
   flex: none;
   flex-direction: row;
   align-items: center;
-  padding-left: 12px;
-  padding-right: 12px;
+  padding-left: 5vh;
+  padding-right: 5vh;
   border-bottom-width: 1px;
   border-bottom-style: solid;
   border-bottom-color: @line;
@@ -246,7 +248,7 @@ export default {
   align-items: center;
 }
 .skp-title {
-  font-size: 24px;
+  font-size: 10vh;
   font-weight: bold;
   color: @text;
 }
@@ -259,73 +261,73 @@ export default {
   flex: none;
   flex-direction: row;
   align-items: center;
-  padding: 6px;
+  padding: 2.5vh;
 }
 .skp-timer-ico {
-  width: 24px;
-  height: 24px;
+  width: 10vh;
+  height: 10vh;
 }
 .skp-timer-t {
-  font-size: 20px;
+  font-size: 8.33vh;
   color: @text;
-  margin-left: 4px;
+  margin-left: 1.67vh;
 }
 
-/* 内容区 456×168（480 − 左右 12，192 − 上下 12） */
+/* 内容区：上下左右 5vh（S7 12px） */
 .skp-body {
   width: 100%;
   flex: 1;
   flex-direction: column;
-  padding: 12px;
+  padding: 5vh;
 }
-/* 时间行 h64：40px 粗体白 / 40px 灰斜杠 / 40px 粗体白，水平居中，斜杠两侧各 8px */
+/* 时间行 26.67vh（S7 64px）：字号 16.67vh 粗体白 / 灰斜杠，水平居中，斜杠两侧各 3.33vh */
 .skp-time {
   width: 100%; 
-  height: 64px;
+  height: 26.67vh;
   flex: none;
   flex-direction: row;
   align-items: center;
   justify-content: center;
 }
 .skp-time-num {
-  font-size: 40px;
+  font-size: 16.67vh;
   font-weight: bold;
   color: @text;
 }
 .skp-time-slash {
-  font-size: 40px;
+  font-size: 16.67vh;
   color: @text-2;
-  margin-left: 8px;
-  margin-right: 8px;
+  margin-left: 3.33vh;
+  margin-right: 3.33vh;
 }
 
-/* 进度条行 h28：上下 padding 4 → 可拖线 456×20 */
+/* 进度条行 11.67vh（S7 28px）：上下 padding 1.67vh → 可拖线 8.33vh */
 .skp-prog {
   width: 100%; 
-  height: 28px;
+  height: 11.67vh;
   flex: none;
   flex-direction: column;
-  padding-top: 4px;
-  padding-bottom: 4px;
-  margin-top: 10px;
+  padding-top: 1.67vh;
+  padding-bottom: 1.67vh;
+  margin-top: 4.17vh;
 }
 
-/* 可拖线：宽度跟随 .skp-body 内容宽（= 面板宽 − 24），与 JS 的 trackW 等价；20px 高 = 手柄直径 */
+/* 可拖线：宽度跟随 .skp-body 内容宽（= 面板宽 − 2×5vh），与 JS 的 trackW 等价；8.33vh 高 = 手柄直径 */
 .skp-line {
   width: 100%; 
-  height: 20px;
+  height: 8.33vh;
   flex: none;
   position: relative;
 }
 
-/* 进度槽：8px 高、圆角 4px，在 20px 高的线里垂直居中（top 6 = (20 − 8) / 2） */
+/* 进度槽：3.33vh 高、圆角 1.67vh，在线里垂直居中（top 2.5vh） */
 .skp-groove {
   position: absolute;
   left: 0;
   right: 0;
-  top: 6px;
-  height: 8px;
-  border-radius: 4px;
+  top: 2.5vh;
+  height: 3.33vh;
+  border-radius: 1.67vh;
   background-color: @track-bg;
 }
 
@@ -333,54 +335,54 @@ export default {
 .skp-fill {
   position: absolute;
   left: 0;
-  top: 6px;
-  height: 8px;
-  border-radius: 4px;
+  top: 2.5vh;
+  height: 3.33vh;
+  border-radius: 1.67vh;
   background-color: @accent;
 }
 
-/* 手柄 20px 白圆：压线居中靠负 margin（负的绝对偏移会被当成 0，负 margin 已实测可用） */
+/* 手柄 8.33vh 白圆：压线居中靠负 margin（负的绝对偏移会被当成 0，负 margin 已实测可用） */
 .skp-knob {
   position: absolute;
   top: 0;
-  width: 20px;
-  height: 20px;
-  margin-left: -10px;
-  border-radius: 10px;
+  width: 8.33vh;
+  height: 8.33vh;
+  margin-left: -4.17vh;
+  border-radius: 4.17vh;
   background-color: @text;
 }
 
-/* 4 键行 h56；间距用 margin 不用 gap —— 本渲染器对 flex gap 无把握 */
+/* 4 键行 23.33vh（S7 56px）；间距用 margin 不用 gap —— 本渲染器对 flex gap 无把握 */
 .skp-keys {
   width: 100%; 
-  height: 56px;
+  height: 23.33vh;
   flex: none;
   flex-direction: row;
-  margin-top: 10px;
+  margin-top: 4.17vh;
 }
 
-/* 四个键等分整行：flex:1 + 统一右间距 10，末键不留 margin（平台不支持 :last-child） */
+/* 四个键等分整行：flex:1 + 统一右间距 4.17vh，末键不留 margin（平台不支持 :last-child） */
 .skp-key {
   flex: 1;
-  height: 56px;
+  height: 23.33vh;
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: 4.17vh;
   background-color: @card-bg;
-  margin-right: 10px;
+  margin-right: 4.17vh;
 }
 .skp-keylast {
   flex: 1;
-  height: 56px;
+  height: 23.33vh;
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: 4.17vh;
   background-color: @card-bg;
 }
 .skp-key-t {
-  font-size: 24px;
+  font-size: 10vh;
   color: @text;
 }
 </style>

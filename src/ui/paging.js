@@ -19,10 +19,10 @@ export const PAGE_QUEUE = 50
 // 滚到底自动续页 / 手动「加载更多」的增量：比首屏小，滚到就出、等待更短
 export const AUTO_BATCH = 20
 
-// 自动续页判定「内容底部」用的行高估算（px）：取各组件 CSS 的保守下界，
+// 自动续页判定「内容底部」用的行高估算（px）：取各组件 CSS 的**保守下界**（≤ 实际行高），
 // 估算偏小只会更早预加载、不会漏触发；卡片类（PlaylistCard 36vh / AlbumCard 40vh）统一按 34vh 近似。
-// ⚠ vh 换算按机型（S7 2.4px / X3S·X5 2.54px）——写死 2.4 会在 800×254 上把内容底部低估 6%，
-//   滚到底的自动续批会晚一截才触发。
+// ⚠ vh 换算按机型（S7 2.4px / X3S·X5 2.54px / A6 Pro 1.7px）——vhPx() 读的是真实视口高，
+//   别在这里写死 2.4；写死会在 800×254 上把内容底部低估 6%，在 560×170 上高估 41%。
 export const ROW_PX_SONG = 23 * vhPx()
 export const ROW_PX_TALL = 32 * vhPx()
 export const ROW_PX_LIB = 28 * vhPx()

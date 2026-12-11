@@ -45,16 +45,20 @@ CHECKS = [
 
     
 
-    ('src/pages/player/player.vue', ['page-shell', 'control-panel', 'lyric-board',
-                                     'comment-panel', 'timer-panel', 'seek-panel', 'hint-toast',
+    ('src/pages/player/player.vue', ['page-shell', 'control-panel', 'sub-panel', 'hint-toast',
                                      'sleepTimer', 'pageFrameMixin', 'toggleSub', 'seekView',
                                      "go('songinfo'"]),
+    # 子面板容器（两列与抽屉共用的那一份）与歌词触摸状态机：从 player.vue / LyricBoard.vue 拆出，
+    # 判据跟着搬，避免「拆完就没人钉住」。
+    ('src/components/player/SubPanel.vue', ['lyric-board', 'comment-panel', 'timer-panel', 'seek-panel',
+                                            "sub === 'seek'", 'seekView']),
+    ('src/components/player/lyricTouch.js', ['touchAxis', 'scheduleFrame', 'seekline', 'resetTouchState']),
     ('src/components/player/ControlPanel.vue', ['accentMixin', '{ backgroundColor: accent.c }',
                                                  'ICON.liked', 'fgIcon',
                                                  'TOK.btnBg', 'ICON.micvocal', 'ICON.disc3']),
 
     
-    ('src/components/player/LyricBoard.vue', ['accentMixin', 'seekline', 'TOK.text2', 'trackStyle']),
+    ('src/components/player/LyricBoard.vue', ['accentMixin', 'TOK.text2', 'trackStyle']),
     ('src/components/player/CommentPanel.vue', ['TOK.cardBg', 'ICON.thumbsup', 'fetchComments',
                                                 'postComment', "this.$emit('toast'"]),
     ('src/components/player/TimerPanel.vue', ['accentMixin', 'fgIcon', 'sleepTimer', 'TOK.cardBg']),

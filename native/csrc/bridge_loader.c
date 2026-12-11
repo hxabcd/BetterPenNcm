@@ -3,14 +3,22 @@
  *
  * 本 .so 不把这两个库写进 DT_NEEDED：三个设备族的库版本与路径各不相同，包内自带的原件
  * 装机后还会被 PMS 改名（同一包内所有 .so 加同一个 9 位后缀，X5 真机实证：四件均为
- * _883858045，SONAME 一并改写）。所以按 PStore 的做法在启动时 dlopen：
+ * _883858045，SONAME 一并改写）。所以按 PStore 的做法在启动时 dlopen，顺序是宿主优先：
  *
- *   1. dladdr(&custom_init_jsapis) 取自身路径 → 所在目录（装机后即 <pkg>/<appid>/<slot>/libs/）
- *   2. 从自身文件名取后缀：libjsapi_bridge_883858045.so → _883858045
- *   3. 候选目录：自身目录 → $LOLIAPP_JSAPI_LIBDIR → $LOLIAPP_DEVICE → 默认搜索路径
- *   4. 每个目录下候选名：<stem><后缀>.so → <stem>.so → <SONAME>（默认搜索路径只有后两个）
- *   5. 第一个成功的即用，dlsym 填表；全失败不崩：Fetch 的方法仍注册但返回 0，
+ *   1. dlsym(RTLD_DEFAULT, "sqlite3_open") / "curl_easy_init" 命中，或 dlopen("<SONAME>")
+ *      成功 → 用宿主那份；宿主已加载时 dlopen 同一 SONAME 返回的是同一个对象，不新增副本
+ *   2. 宿主没有才用包内副本：dladdr(&custom_init_jsapis) 取自身目录（装机后即
+ *      <pkg>/<appid>/<slot>/libs/），从自身文件名取后缀
+ *      （libjsapi_bridge_883858045.so → _883858045），候选名 <stem><后缀>.so → <stem>.so，
+ *      目录依次为自身目录 → $LOLIAPP_JSAPI_LIBDIR → $LOLIAPP_DEVICE
+ *   3. 第一个成功的即用，dlsym 填表；全失败不崩：Fetch 的方法仍注册但返回 0，
  *      Dbase 在 sqlite 缺失时给 null（JS 侧判 typeof Database !== 'function' 降级）
+ *
+ * 顺序不能反过来。S7 / X7 / X8 的 libfalcon.so 自己 DT_NEEDED libsqlite3.so.0（libcurl.so.4
+ * 同理），进程里已经有一份；此时再加载包内副本，同一个符号名就在进程里出现两份，后加载那份
+ * 的内部全局调用被先加载那份抢走，它自己的 VFS 函数指针表停在 0，首次 osOpen 就跳空
+ * （pc=0，SIGSEGV），整个 miniapp 被 guardian 重启——表现为点开应用后卡死、黑屏、回主页。
+ * PMS 改名只改 SONAME、改不掉 sqlite3_* / curl_* 符号名，靠改名绕不过这种冲突。
  *
  * 两个环境变量是 PStore 的 bridge 也认的（适配机制记载的 .rodata 候选列表）；设备上通常都没设。
  */
@@ -77,57 +85,72 @@ static void copy_path(char *dst, size_t cap, const char *src) {
     dst[n] = '\0';
 }
 
-static void *open_one(const char *dir, const char *name, char *path, size_t cap) {
+static int open_one(const char *dir, const char *name, void **out, char *path, size_t cap) {
     char full[BRIDGE_LIB_PATH_MAX];
     void *h;
-    if (dir && dir[0]) {
-        if (snprintf(full, sizeof(full), "%s/%s", dir, name) >= (int)sizeof(full)) return NULL;
-        h = dlopen(full, RTLD_NOW | RTLD_LOCAL);
-        if (h) copy_path(path, cap, full);
-        return h;
-    }
-    h = dlopen(name, RTLD_NOW | RTLD_LOCAL);
-    if (h) copy_path(path, cap, name);
-    return h;
+    if (snprintf(full, sizeof(full), "%s/%s", dir, name) >= (int)sizeof(full)) return 0;
+    h = dlopen(full, RTLD_NOW | RTLD_LOCAL);
+    if (!h) return 0;
+    copy_path(path, cap, full);
+    *out = h;
+    return 1;
 }
 
-/* 一个目录下的三个候选名；dir 为空表示默认搜索路径（没有「同后缀」这一项） */
-static void *open_in(const char *dir, const char *suffix, const char *stem,
-                     const char *soname, char *path, size_t cap) {
+/* 包内目录下的两个候选名（PMS 改过名的原名、未改名的原名）；dir 一定非空 */
+static int open_in(const char *dir, const char *suffix, const char *stem,
+                   void **out, char *path, size_t cap) {
     char name[96];
-    void *h;
-    if (dir && dir[0] && suffix[0]) {
-        if (snprintf(name, sizeof(name), "%s%s.so", stem, suffix) < (int)sizeof(name)) {
-            h = open_one(dir, name, path, cap);
-            if (h) return h;
-        }
+    if (suffix[0] && snprintf(name, sizeof(name), "%s%s.so", stem, suffix) < (int)sizeof(name)) {
+        if (open_one(dir, name, out, path, cap)) return 1;
     }
     if (snprintf(name, sizeof(name), "%s.so", stem) < (int)sizeof(name)) {
-        h = open_one(dir, name, path, cap);
-        if (h) return h;
+        if (open_one(dir, name, out, path, cap)) return 1;
     }
-    return open_one(dir, soname, path, cap);
+    return 0;
 }
 
-static void *open_any(const char *selfdir, const char *suffix, const char *stem,
-                      const char *soname, char *path, size_t cap) {
+/* 宿主优先：探针符号已经在进程里，或默认搜索路径能打开，都算宿主有这个库。
+ * 宿主已加载时 dlopen(SONAME) 命中的是同一个对象（引用计数 +1），进程里仍然只有一份。
+ * *out 可能是 RTLD_DEFAULT（它等于 NULL，不能拿 NULL 当「没找到」，所以用返回值判定）。 */
+static int open_host(const char *probe, const char *soname, void **out, char *path, size_t cap) {
+    void *h;
+    if (dlsym(RTLD_DEFAULT, probe)) {
+        h = dlopen(soname, RTLD_NOW | RTLD_LOCAL);
+        /* 名字对不上（宿主按绝对路径装入之类）就直接查全局符号域，同样不加载新副本 */
+        copy_path(path, cap, h ? soname : "host");
+        *out = h ? h : RTLD_DEFAULT;
+        return 1;
+    }
+    h = dlopen(soname, RTLD_NOW | RTLD_LOCAL);
+    if (!h) return 0;
+    copy_path(path, cap, soname);
+    *out = h;
+    return 1;
+}
+
+static int open_package(const char *selfdir, const char *suffix, const char *stem,
+                        void **out, char *path, size_t cap) {
     const char *dirs[3];
     const char *env;
     int n = 0;
     int i;
-    void *h;
 
-    path[0] = '\0';
     if (g_has_self) dirs[n++] = selfdir;
     env = getenv("LOLIAPP_JSAPI_LIBDIR");
     if (env && env[0]) dirs[n++] = env;
     env = getenv("LOLIAPP_DEVICE");
     if (env && env[0]) dirs[n++] = env;
     for (i = 0; i < n; i++) {
-        h = open_in(dirs[i], suffix, stem, soname, path, cap);
-        if (h) return h;
+        if (open_in(dirs[i], suffix, stem, out, path, cap)) return 1;
     }
-    return open_in("", suffix, stem, soname, path, cap);
+    return 0;
+}
+
+static int open_lib(const char *selfdir, const char *suffix, const char *stem,
+                    const char *soname, const char *probe, void **out, char *path, size_t cap) {
+    path[0] = '\0';
+    if (open_host(probe, soname, out, path, cap)) return 1;
+    return open_package(selfdir, suffix, stem, out, path, cap);
 }
 
 /* ---------------- 函数表 ---------------- */
@@ -193,13 +216,16 @@ void bridge_runtime_init(void) {
     g_ready = 1;
     self_location(selfdir, sizeof(selfdir), suffix, sizeof(suffix));
 
-    h = open_any(selfdir, suffix, "libcurl", "libcurl.so.4", g_curl_path, sizeof(g_curl_path));
-    g_curl_ok = (h && fill_curl(h, &g_curl_api)) ? 1 : 0;
+    h = NULL;
+    g_curl_ok = (open_lib(selfdir, suffix, "libcurl", "libcurl.so.4", "curl_easy_init",
+                          &h, g_curl_path, sizeof(g_curl_path)) &&
+                 fill_curl(h, &g_curl_api)) ? 1 : 0;
     if (!g_curl_ok) copy_path(g_curl_path, sizeof(g_curl_path), "none");
 
-    h = open_any(selfdir, suffix, "libsqlite3", "libsqlite3.so.0",
-                 g_sqlite_path, sizeof(g_sqlite_path));
-    g_sqlite_ok = (h && fill_sqlite(h, &g_sqlite_api)) ? 1 : 0;
+    h = NULL;
+    g_sqlite_ok = (open_lib(selfdir, suffix, "libsqlite3", "libsqlite3.so.0", "sqlite3_open",
+                            &h, g_sqlite_path, sizeof(g_sqlite_path)) &&
+                   fill_sqlite(h, &g_sqlite_api)) ? 1 : 0;
     if (!g_sqlite_ok) copy_path(g_sqlite_path, sizeof(g_sqlite_path), "none");
 
     snprintf(g_version, sizeof(g_version), "curl=%s sqlite=%s", g_curl_path, g_sqlite_path);

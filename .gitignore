@@ -9,6 +9,8 @@ shots/
 .data_bak/
 .data_bak_deploy/
 device_log.txt
+# 模拟器调试构建的 SQLite 落盘目录（scripts/sim_sql_server.py）
+.sim-data/
 # 构建时生成（含构建号/时间戳）
 src/core/infra/buildInfo.js
 # 构建时生成（可能含开发机地址）

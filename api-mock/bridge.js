@@ -4,24 +4,24 @@
 // 能力对齐 PC 模拟器（appx）的真实条件：
 //   Fetch   → $falcon.jsapi.http.request（回调式、真出网；契约见 docs/device X5设备事实 §7：
 //             成功 {result:"<body>"}、失败 {error:3,result:{errorMessage}}、无状态码/无响应头、
-//             超时不回调须自计时）。Cookie 走 net/cookies.js 的 jar（jsapi.http 无 cookie 引擎，
-//             与真机 Fetch 同构，发前注入/收后吸收的逻辑全部保留）。
-//   Datas   → 内存盘（进程内 Map）。模拟器没有 JS 可用的文件读写；
-//             本会话内 stat/readdir/readText/mkdir/rm 全可用，重启即清空。
+//             超时不回调须自计时）。https 由 scripts/sim_fetch_proxy.py 代发——appx 的 libcurl
+//             没编进 TLS（`curl_easy_perform failed, errorCode: 1`）。Cookie 走 net/cookies.js
+//             的 jar，与真机 Fetch 同构。
+//   Datas   → 内存盘（进程内 Map）。模拟器没有 JS 可用的文件读写，而 Datas 是同步接口
+//             （exists/stat/readdir/readText 同步返回值），没法搬出进程；重启即清空。
 //   Shell   → 无（模拟器没有 fork/exec）。execOk() = false，curl/du/ffmpeg 探测一律不可用，
 //             下载引擎自动落 fetch-builtin 回退通道（jsapi.http 无 download，返回错误）。
-//   Dbase   → 内存版 SQLite 子集：九张表（索引四张 + 关联两张 + kv + 每曲元数据/歌词）
-//             全部可读写，db.js 发来的语句形状按需解析；**只在本会话内存里**（模拟器的
-//             jsapi.storage 不工作，见下方 Dbase 段），重启即清空。
-// 非目标：SQLite 事务/WAL/索引/类型亲和、curl 续传/Range、du/ffmpeg、音频播放
-// （模拟器没有 soundPlayer）、输入法。这些只能上真机验（AGENTS.md「调试与设备操作」）。
+//   Dbase   → PC 上的真 sqlite3（客户端 api-mock/sqlite_client.js，服务 scripts/sim_sql_server.py）；
+//             库文件落在项目根 `.sim-data/`，重启模拟器后登录态/设置/索引都还在。
+// 非目标：curl 续传/Range、du/ffmpeg、音频播放（模拟器没有 soundPlayer）、封面落盘。
+// 这些只能上真机验（AGENTS.md「调试与设备操作」）。
 //
 // 调试形态声明：docs/调试与设备操作.md「模拟器调试构建」。
 //
-// sqlmock 也是 api-mock 里的一个文件（虚拟模块名就是文件名），所以这里按裸模块名引它；
+// sqlite_client 也是 api-mock 里的一个文件（虚拟模块名就是文件名，裸模块名引用）；
 // 两个文件只在 --mock 构建里存在。
 
-import { Database as SqlDatabase } from 'sqlmock'
+import { Database as SqlDatabase } from 'sqlite_client'
 
 // ---------- Fetch：把 jsapi.http.request（回调式）接进原生任务协议 ----------
 
@@ -32,6 +32,28 @@ function jsapiHttp() {
   } catch (e) {
     return null
   }
+}
+
+// appx 的 stdout 被 sim 丢进 DEVNULL：请求轨迹回报给输入服务的 /log，`/stats` 里就能看到
+// 「应用收到文本之后到底发了什么请求」。只报前 60 条，免得刷屏。
+let traceBudget = 60
+
+function trace(msg) {
+  if (traceBudget <= 0) return
+  traceBudget -= 1
+  try {
+    const h = jsapiHttp()
+    if (h && typeof h.request === 'function') {
+      h.request(
+        {
+          url: 'http://127.0.0.1:8899/log?msg=' + encodeURIComponent('[fetch] ' + msg),
+          method: 'GET',
+          header: {}
+        },
+        function () {}
+      )
+    }
+  } catch (e) {}
 }
 
 // ---------- Fetch / Shell：模拟原生「任务 id + takeResult 轮询」协议 ----------
@@ -90,6 +112,42 @@ function parseHeaderText(text) {
   return out
 }
 
+// appx 的 libcurl 没编进 TLS（https 请求一律 `curl_easy_perform failed, errorCode: 1`
+// = CURLE_UNSUPPORTED_PROTOCOL），所以 https 交给 PC 侧的 scripts/sim_fetch_proxy.py 代发：
+// 改写成 http://127.0.0.1:8898/proxy?url=<整条原始 URL>，那边用 Python 的 TLS 真发。
+const PROXY = 'http://127.0.0.1:8898/proxy?url='
+
+function toWire(url) {
+  const u = String(url || '')
+  return /^https:\/\//i.test(u) ? PROXY + encodeURIComponent(u) : u
+}
+
+// appx 的 jsapi.http 只认**对象**形态的 `data`：传字符串时 body 恒为空
+// （实测 data:'AAAA' → Content-Length: 0；data:{k:'v'} → {"k": "v"}，与真机相反）。
+// 而且对象怎么编码取决于 Content-Type：application/json → JSON，其余 → form（`k=v&...`）。
+// 所以这里统一强制 application/json 拿到确定的 JSON 体，原 Content-Type 放进 `__ct`，
+// 接收端（TLS 代理 / 输入服务 / 日志服务）拆包后按 `__ct` 还原。
+function wrapBody(opts) {
+  if (opts.data === undefined || opts.data === null) return undefined
+  const raw = String(opts.data)
+  const hdrs = opts.headers || {}
+  const ct = hdrs['Content-Type'] || hdrs['content-type'] || 'application/octet-stream'
+  return { __simBody: raw, __ct: ct }
+}
+
+/** 把 body 打成 JSON 体：Content-Type 必须换成 application/json 才不会被编成 form */
+function wireHeaders(opts) {
+  const src = opts.headers || {}
+  const out = {}
+  const keys = Object.keys(src)
+  for (let i = 0; i < keys.length; i++) {
+    if (String(keys[i]).toLowerCase() === 'content-type') continue
+    out[keys[i]] = src[keys[i]]
+  }
+  if (opts.data !== undefined && opts.data !== null) out['Content-Type'] = 'application/json'
+  return out
+}
+
 function jsapiFire(opts, id) {
   const h = jsapiHttp()
   if (!h || typeof h.request !== 'function') {
@@ -98,30 +156,34 @@ function jsapiFire(opts, id) {
   }
   const timeout = (opts && opts.timeout) || 12000
   let done = false
+  trace('→ ' + (opts.method || 'GET') + ' ' + String(opts.url).slice(0, 120))
   const timer = setTimeout(function () {
     if (!done) {
       done = true
+      trace('← 超时 ' + String(opts.url).slice(0, 80))
       taskFinish(id, { error: '模拟器请求超时 ' + timeout + 'ms' })
     }
   }, timeout + 2000)
   try {
     h.request(
       {
-        url: opts.url,
+        url: toWire(opts.url),
         method: opts.method || 'GET',
-        // 契约：参数名单数 header；data 传字符串原样发
-        header: opts.headers || {},
-        data: opts.data === undefined || opts.data === null ? undefined : String(opts.data)
+        // 契约：参数名单数 header；data 必须是对象（见 wrapBody 的实测说明）
+        header: wireHeaders(opts),
+        data: wrapBody(opts)
       },
       function (res) {
         if (done) return
         done = true
         clearTimeout(timer)
         if (res && res.error) {
+          trace('← 失败 ' + String((res.result && res.result.errorMessage) || res.error).slice(0, 60))
           taskFinish(id, { error: (res.result && res.result.errorMessage) || ('http error ' + res.error) })
           return
         }
         // jsapi.http 不回状态码：网络通（没 error）按 200 记账，headers 恒为空
+        trace('← ' + (typeof res.result === 'string' ? res.result.length : 0) + 'B ' + String(opts.url).slice(0, 80))
         taskFinish(id, { status: 200, headers: '{}', body: res && typeof res.result === 'string' ? res.result : '' })
       }
     )
@@ -147,6 +209,7 @@ const Fetch = {
     // 文件写入：报告任务失败，让调用方走「下载失败」分支（UI 提示、缓存不落半截）
     if (!url || !outPath) return null
     const id = taskStart()
+    trace('✗ download ' + String(url).slice(0, 90))
     setTimeout(function () {
       taskFinish(id, { ok: false, error: '模拟器没有文件写入，download 不可用（封面/音频请上真机验）' })
     }, 0)
@@ -246,38 +309,14 @@ const Shell = {
   }
 }
 
-// ---------- Dbase：内存版 SQLite 子集（引擎在 api-mock/sqlmock.js） ----------
+// ---------- Dbase：PC 上的真 sqlite3（客户端在 api-mock/sqlite_client.js） ----------
 //
-// 表结构与语句解析都在 sqlmock.js（独立虚拟模块，可单独自检）；这里只按 db.js 期望的形状包一层：
-// open/exec 可 await，prepare 同步。
-//
-// 持久化做不到：模拟器的 jsapi.storage 不工作（实测 setStorage 后 getStorage 回
-// {"error":3,"errorMessage":"get storage failed!"}），所以整库只在本会话内存里——
-// 重启模拟器等于清空状态库与索引库（settings/登录态/歌单都要重新来）。真机不受影响。
-
-function SimDatabase() {
-  this._db = new SqlDatabase()
-}
-
-SimDatabase.prototype.open = function () {
-  return this._db.open()
-}
-
-SimDatabase.prototype.exec = function (text) {
-  this._db.exec(text)
-  return 0
-}
-
-SimDatabase.prototype.prepare = function (sql) {
-  return this._db.prepare(sql)
-}
-
-SimDatabase.prototype.close = function () {
-  return 'OK'
-}
+// 客户端只做 HTTP 转发，库文件由 scripts/sim_sql_server.py 落在项目根 `.sim-data/`：
+// 真 SQL、真索引、**重启后数据还在**（原内存子集一重启就把登录态/设置/索引全清了）。
+// db.js 对 Dbase 的调用全是 await 的，所以这一层搬到进程外没有任何契约摩擦。
 
 const Dbase = {
-  Database: SimDatabase
+  Database: SqlDatabase
 }
 
 // ---------- 根成员（bridge.js 的 callRoot 走这里） ----------
@@ -293,6 +332,6 @@ export const cancelAll = function () {
   for (let i = 0; i < keys.length; i++) delete tasks[keys[i]]
 }
 export const version = function () {
-  return 'sim-mock(无原生桥；Fetch=jsapi.http Datas=内存盘 Dbase=内存 SQL 子集)'
+  return 'sim-mock(无原生桥；Fetch=jsapi.http+TLS 代理 Datas=内存盘 Dbase=PC 真 sqlite3)'
 }
 export { Fetch, Datas, Shell, Dbase }

@@ -16,7 +16,7 @@ skip_path() {
   native/vendor/*) return 0 ;;
   # 历史材料按原样保存（计划书 / 实施记录），不是开发时要读的规范文本，不参与 5000 token 约束；
   # 位置规则见工作区 DOCS_SPEC.md「历史材料的位置」
-  docs/history/*) return 0 ;;
+  docs/archive/*) return 0 ;;
   scripts/lucide-svg/*) return 0 ;;
   docs/*.png | docs/*.jpg | docs/*.webp) return 0 ;;
   LICENSE | */LICENSE) return 0 ;;

@@ -50,7 +50,7 @@
 
 - 产物与构建：`native/`（C 源码 + `build.sh glibc-x`，zig 交叉编译 aarch64/glibc 2.28；产物已入库
   在 `native/prebuilt/glibc-x/`，日常 `scripts/build.sh` 不需要 zig）。详见
-  [`PStore式机型适配.md`](history/PStore式机型适配.md) 与 [`native/README.md`](../native/README.md)。
+  [`PStore式机型适配.md`](archive/PStore式机型适配.md) 与 [`native/README.md`](../native/README.md)。
 - 装机：X3S 装 **`glibc-x`** 包（`bash scripts/build_abi.sh --one glibc-x` → `build/abi/glibc-x/`）。
   包内 `libs/` 平铺三件，curl / sqlite 随包自带（`dlopen` 命中同包库，见下述版本坑的兜底）。
 - 兼容性：`.so` 是 aarch64；同一份 JS 也跑在 S7 / X5 上，那两个机型装 `glibc-s` 包，JS 不为机型分叉。
@@ -191,7 +191,7 @@ devctl --device x3s capture /tmp/x3s.png
   待复核的只是映射本身，不影响播放功能。
 - **X5**：同一份 JS、装另一个 ABI 变体的包（`glibc-s`），见 [`X5适配.md`](X5适配.md)。
 - **本机（`glibc-x`）装包验证**：`libs/` 平铺能否被 PMS 原样保留、随机后缀规则、`dlopen` 是否命中
-  包内库——三项都还没在 X3S 真机上核对（[`PStore式机型适配.md`](history/PStore式机型适配.md) §8.0 G1/G3/G4）。
+  包内库——三项都还没在 X3S 真机上核对（[`PStore式机型适配.md`](archive/PStore式机型适配.md) §8.0 G1/G3/G4）。
 - **抽屉 560 宽下的面板几何**：歌词折行宽与定时播放的键行改为按 `player.vue` 的 `panelW` 反推
   （`lyricTextW`、`.tm-body` 的 12px padding + 子块 100%/flex），560 上应无右侧空白列；
   这段的观感与点击命中未在真机/模拟器上回归。

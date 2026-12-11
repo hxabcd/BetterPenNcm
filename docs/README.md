@@ -43,7 +43,7 @@
 
 | 文件 | 内容 |
 |---|---|
-| [`history/PStore式机型适配.md`](history/PStore式机型适配.md) | 原生扩展 `bridge` 与按 ABI 分包（glibc-s / glibc-x / uclibc-a）的改造计划＋实施记录：结论与依据、dlopen 定位同包 curl / sqlite3、验收门槛与真机待办 |
+| [`archive/PStore式机型适配.md`](archive/PStore式机型适配.md) | 原生扩展 `bridge` 与按 ABI 分包（glibc-s / glibc-x / uclibc-a）的改造计划＋实施记录：结论与依据、dlopen 定位同包 curl / sqlite3、验收门槛与真机待办 |
 
 ## 说明
 

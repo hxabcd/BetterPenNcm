@@ -35,11 +35,13 @@ function jsapiHttp() {
 }
 
 // appx 的 stdout 被 sim 丢进 DEVNULL：请求轨迹回报给输入服务的 /log，`/stats` 里就能看到
-// 「应用收到文本之后到底发了什么请求」。只报前 60 条，免得刷屏。
+// 「应用收到文本之后到底发了什么请求」。日志服务自己也走 Fetch（每 2s 一条），报进来会把
+// trace 刷屏、把有用的一条挤出去，所以它本身不报；只报前 60 条。
 let traceBudget = 60
 
 function trace(msg) {
   if (traceBudget <= 0) return
+  if (msg.indexOf('127.0.0.1:8888') >= 0) return
   traceBudget -= 1
   try {
     const h = jsapiHttp()

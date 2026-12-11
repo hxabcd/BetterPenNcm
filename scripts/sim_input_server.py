@@ -59,7 +59,7 @@ _cond = threading.Condition()
 
 # 自检面板：appx 的 console 全被 DEVNULL 丢掉，界面不出问题时这里就是唯一现场
 _stats = {"started": time.time(), "paths": {}, "trace": []}
-_TRACE_MAX = 40
+_TRACE_MAX = 120
 
 PAGE = """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -271,13 +271,6 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, b"ok")
             return
 
-        if u.path == "/echo":
-            # 探针端点：appx 的 jsapi.http POST 到底有没有把 body 发出来（读 /stats 的 trace）
-            tag = (parse_qs(u.query).get("tag") or [""])[0]
-            _trace("echo GET tag=%s" % tag)
-            self._send(200, b"ok")
-            return
-
         if u.path == "/stats":
             now = time.time()
             with _cond:
@@ -306,17 +299,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path)
         self._count(u.path)
-        if u.path == "/echo":
-            tag = (parse_qs(u.query).get("tag") or [""])[0]
-            try:
-                n = int(self.headers.get("Content-Length") or -1)
-            except ValueError:
-                n = -1
-            raw = self.rfile.read(n) if n > 0 else b""
-            _trace("echo POST tag=%s cl=%d recv=%d body=%r"
-                   % (tag, n, len(raw), raw[:40]))
-            self._send(200, b"ok")
-            return
         if u.path != "/text":
             self._send(404, b"not found")
             return
